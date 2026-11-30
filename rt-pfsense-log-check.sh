@@ -40,6 +40,8 @@ if [ "$1" = "logs" ] || [ "$1" = "lst" ]; then
     ) | grep -Ev "$g|kea|tun_wg0" | if [ "$1" = "logs" ]; then grep -E 'hrv-protectli';else grep -E 'link state';fi | flg | sort
 elif [ "$1" = "gateways"   ]; then
     lsw $((i + 0)) '%b %e' /var/log/$1.log* | grep -Ev "exiting|send_interval"  | flg
+elif [ "$1" = "frl"   ]; then
+    lsw $((i + 0)) '%b %e' /var/log/system.log* | grep -Ei "Reloading +filter"  | flg
 elif [ "$1" = "log"   ]; then
     lsw $((i + 0)) '%b %e' /var/log/system.log* | grep -Ev "$g"  | flg
 elif [ "$1" = "dhcp" ]; then
