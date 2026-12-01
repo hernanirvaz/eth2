@@ -13,11 +13,11 @@ LOG="$DNL $(ls -tr /var/log/dhcpd.log /var/log/dhcpd.log.[0-9] 2>$DNL)"
 
 ifo() { ifconfig $1 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^i/* i/'; }
 nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%'; }
-i4c() { ifconfig $WAN inet 2>$DNL | awk '/inet +/ {print $2}'; }
-i4l() { local i;i=$(grep -hiE 'bound +to' $LOG 2>$DNL | tail -1 | awk '{print $8}');[ -z "$i" ] && i=$WIP;echo $i; }
-i6c() { ifconfig $LAN inet6 2>$DNL | awk '/inet6 +[^f]/ {print $2}'; }
-i6e() { ifconfig $LAN inet6 2>$DNL | awk '/inet6 +fe80/ {sub(/fe80::/,"",$2);sub(/%igc1/,"",$2);print $2}'; }
-i6l() { local i;i=$(grep -hiE '(create|update) +a +prefix' $LOG 2>$DNL | tail -1 | awk '{sub(/::.*/,"",$9);print $9}');[ -z "$i" ] && i=$MPD;echo $i; }
+i4c() { ifconfig $WAN inet 2>$DNL | awk '/inet +/ {print $2;exit}'; }
+i4l() { local i;i=$(grep -hiE 'bound +to' $LOG 2>$DNL | tail -1 | awk '{print $8}');[ -z "$i" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && i=$(awk '/fixed-address +/ {sub(/;/,"",$2);i=$2} END{print i}' "/var/db/dhclient.leases.$WAN");[ -z "$i" ] && i=$WIP;echo $i; }
+i6c() { ifconfig $LAN inet6 2>$DNL | awk '/inet6 +/ && $2 !~ /^fe80:/ {print $2;exit}'; }
+i6e() { ifconfig $LAN inet6 2>$DNL | awk '/inet6 +fe80/ {sub(/fe80::/,"",$2);sub(/%.*$/,"",$2);print $2;exit}'; }
+i6l() { local i;i=$(grep -hiE '(create|update) +a +prefix' $LOG 2>$DNL | tail -1 | awk '{sub(/::.*/,"",$9);print $9}');[ -z "$i" ] && i=$(sed -nE 's/.*prefix[[:blank:]]+([0-9a-fA-F:]+)::\/.*/\1/p' /var/etc/dhcp6c.conf /root/rt-pfsense-dhcp6c.conf 2>$DNL | head -1);[ -z "$i" ] && i=$MPD;echo $i; }
 ip4() { local i;i=$(i4c);if [ -n "$i" ];then echo $i;else i4l;fi; }
 ip6() { echo $(i6l):$(i6e); }
 ipg() { 
@@ -29,7 +29,9 @@ ipg() {
     a=$(echo "$n" | awk '/^(default|0\.0\.0\.0(\/0)?)[[:blank:]]+.*igc0/           {print $2}')
     b=$(echo "$n" | awk '/^(default|::\/0)[[:blank:]]+.*igc0/ {sub(/%igc0/, "", $2);print $2}')
     c=$(grep -hiE 'New +Routers +\(igc0\):'      $LOG 2>$DNL | tail -1 | awk '{print $9}')
+    [ -z "$c" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && c=$(awk '/option routers +/ {sub(/;/,"",$3);i=$3} END{print i}' "/var/db/dhclient.leases.$WAN")
     d=$(grep -hiE 'receive +reply +from +.*igc0' $LOG 2>$DNL | tail -1 | awk '{sub(/%igc0/,"",$9);print $9}')
+    [ -z "$d" ] && [ -f "/tmp/${WAN}_routerv6" ] && read -r d < "/tmp/${WAN}_routerv6" 2>$DNL && d=${d%%\%*}
     printf 'Gateways netstat\tIPv4:\t%s\tIPv6:\t%s\nGateways logs\t\tLGv4:\t%s\tLGv6:\t%s ' "$a" "$b" "$c" "$d"
     if [ "$a" = "$c" ] && [ "$b" = "$d" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
     a=$(i4c)
@@ -44,14 +46,14 @@ ifs() { local i;for i;do ifconfig "$i" 2>$DNL | tr -s '\n\t' ' ' | sed -En "s%^.
 iph() { echo -e "Usage: rt-pfsense-ip.sh ip{46dcrngsa} show LAN {ip4,ip6}/Prefix (d)elegation/(c)onfig/(r)oute/(n)eighbor/(g)ateways & IPs Validation/Interface (s)peed/(a)ll"; }
 
 p=${1:-nada}
-if   [ $p = ip4 ];then ip4
-elif [ $p = ip6 ];then ip6
-elif [ $p = ipd ];then i6l
-elif [ $p = ipc ];then ipi
-elif [ $p = ipr ];then nst
-elif [ $p = ipn ];then ndp -an
-elif [ $p = ipg ];then ipg
-elif [ $p = ips ];then ifs igc0 igc1
-elif [ $p = ipa ];then ipi;nst
+if   [ "$p" = ip4 ];then ip4
+elif [ "$p" = ip6 ];then ip6
+elif [ "$p" = ipd ];then i6l
+elif [ "$p" = ipc ];then ipi
+elif [ "$p" = ipr ];then nst
+elif [ "$p" = ipn ];then ndp -an
+elif [ "$p" = ipg ];then ipg
+elif [ "$p" = ips ];then ifs igc0 igc1
+elif [ "$p" = ipa ];then ipi;nst
 else iph
 fi

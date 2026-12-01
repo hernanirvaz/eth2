@@ -349,8 +349,13 @@ for m in $(san up);do
   if [[ $cunm = $znm2 ]];then
     s41="$s41\n    $m:"
     s41="$s41\n      dhcp4: true"
+    s41="$s41\n      dhcp4-overrides:"
+    s41="$s41\n        use-domains: true"
     s41="$s41\n      dhcp6: false"
     s41="$s41\n      accept-ra: true"
+    s41="$s41\n      ra-overrides:"
+    s41="$s41\n        use-dns: false"
+    s41="$s41\n        use-domains: true"
     s41="$s41\n      ipv6-address-token: '::1002'"
     s41="$s41\n      critical: true"
   else
