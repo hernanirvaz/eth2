@@ -1,5 +1,5 @@
 #!/bin/sh
-# pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0
+# pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0-CURRENT@bf06074106cf
 # Auxiliary script to obtain pfSense network information
 # netstat -rn formats default routes with numeric CIDR notation
 # Log Compression none, Log Retention Count 7

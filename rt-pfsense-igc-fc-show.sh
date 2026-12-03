@@ -1,5 +1,5 @@
 #!/bin/sh
-# pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0
+# pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0-CURRENT@bf06074106cf
 # Cycles each port igc[0123] (or specified port index) to shows CTRL.RFCE and CTRL.TFCE
 
 for n in 0 1 2 3; do

@@ -1,5 +1,5 @@
 #!/bin/sh
-# pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0
+# pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0-CURRENT@bf06074106cf
 # WAN interface health & recovery (igc0) - Disaster Recovery Watchdog
 # Trigger: Services Cron: */5 * * * * root /root/rt-pfsense-wan-check.sh
 
@@ -13,7 +13,8 @@ DN6="2001:4860:4860::8888 2001:4860:4860::8844 2606:4700:4700::1111 2606:4700:47
 if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 0 "$LCK" "$0" "$@";fi
 IP4=$(/root/rt-pfsense-ip.sh ip4) # 82.155.244.204
 IP6=$(/root/rt-pfsense-ip.sh ipd) # 2001:8a0:fcef:ac00
-lgm() { echo "$(date +'%Y-%m-%d %H:%M:%S') $1" >> "$LOG" 2>&1; }
+tlg() { [ -f "$LOG" ] && [ "$(stat -f %z "$LOG" 2>$DNL || echo 0)" -ge 1048576 ]; }
+lgm() { tlg && mv -f "$LOG" "${LOG}.0";echo "$(date +'%Y-%m-%d %H:%M:%S') $1" >> "$LOG" 2>&1; }
 pig() { ping -c $2 -o -W 1000 $1 > $DNL 2>&1; }
 gr4() { set -- $DN4; eval "echo \${$(jot -r 1 1 $#)}"; }
 gr6() { set -- $DN6; eval "echo \${$(jot -r 1 1 $#)}"; }
