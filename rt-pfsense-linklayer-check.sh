@@ -23,7 +23,7 @@ fmd() {
   local i r
   for i; do
     r=$(ifconfig "$i" 2>"$DNL" | tr -s '\n\t' ' ')
-    echo "$r" | grep -q "status: active" && echo "$r" | grep -q "1000baseT <full-duplex" || lgm "[ERROR] Interface $i is not at 1000baseT <full-duplex>"
+    echo "$r" | grep -q "status: active" && { echo "$r" | grep -q "1000baseT <full-duplex" || lgm "[ERROR] Interface $i is not at 1000baseT <full-duplex>"; }
   done
 }
 
