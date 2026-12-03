@@ -26,19 +26,20 @@ ifd() { local i;ifconfig $WAN down           > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lg
 sd6() { local f d;f='/root/rt-pfsense-dhcp6c.conf';d='/var/etc/dhcp6c.conf';[ -f "$f" ] && cp "$f" "$d" > $DNL 2>&1;dhcp6c -D -n -c "$d" -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1; }
 qd4() { pgrep -qx dhclient; }
 qd6() { pgrep -qx dhcp6c  ; }
+qp6() { pgrep -qF "$1"    ; }
 q46() { qd4 ||   qd6; }
 qn6() { qd4 && ! qd6; }
 t46() { qd4 &&   qd6; }
-kd6() { local w=0;while   qd6 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
-k46() { local w=0;while   q46 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
-wd4() { local w=0;while ! qd4 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
-wd6() { local w=0;while   qn6 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
+kd6() { local w=0;while qd6 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
+k46() { local w=0;while q46 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
+wd6() { local w=0;while qn6 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
 ks6() { [ -n "$IP6" ] || return 0;pfctl -i "$WAN" -k "$IP6::/56" > $DNL 2>&1;pfctl -i "$WAN" -k ::/0 -k "$IP6::/56" > $DNL 2>&1; }
 r6o() { killall -15 dhcp6c > $DNL 2>&1;kd6 15;qd6 && killall -9 dhcp6c > $DNL 2>&1;rm -f /var/run/dhcp6c*.pid > $DNL 2>&1;ks6;sd6; }
 dtn() {
-    local j
+    local j w p
+    p="/var/run/dhclient.${WAN}.pid"
     killall -15 dhclient dhcp6c > $DNL 2>&1;k46 20;q46 && killall -9 dhclient dhcp6c > $DNL 2>&1
-    rm -f /var/run/dhclient*.pid /var/run/dhcp6c*.pid > $DNL 2>&1
+    rm -f $p /var/run/dhcp6c*.pid > $DNL 2>&1
     arp -d -i "$WAN" -a > $DNL 2>&1
     if [ -n "$IP4" ]; then
         pfctl -i "$WAN"              -k "$IP4" > $DNL 2>&1
@@ -46,8 +47,10 @@ dtn() {
     fi
     ks6
     pfSctl -c "interface reload wan" > $DNL 2>&1
-    wd4 10;wd6 5;if qn6;then sd6;fi
-    if t46;then sfc;j=$?;else j=1;lgm "[ERROR] Failed to start WAN daemons (dhclient/dhcp6c) on $WAN within 15s.";fi
+    w=0;while ! qd4 && [ ! -s "$p" ] && [ "$w" -lt 10 ];do sleep 1;w=$((w + 1));done
+    w=0;while   qd4 && [ ! -s "$p" ] && [ "$w" -lt 65 ];do sleep 1;w=$((w + 1));done
+    if [ -s "$p" ] && qp6 "$p";then wd6 15;if qn6;then sd6;wd6 5;fi;fi
+    if t46;then sfc;j=$?;else j=1;lgm "[ERROR] Failed to start WAN daemons (dhclient/dhcp6c) on $WAN within timeout.";fi
     return "$j"
 }
 mer() {

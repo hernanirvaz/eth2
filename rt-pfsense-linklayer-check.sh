@@ -12,11 +12,11 @@ LOG="/root/lkl-check.log"
 if [ -z "$LLL" ]; then export LLL=1;exec lockf -s -k -t 0 "$LCK" "$0" "$@";fi
 ARP="$(arp -an 2>$DNL)"
 NDP="$(ndp -an 2>$DNL)"
-MPD=$(/root/rt-pfsense-ip.sh ipd) # 2001:8a0:fcef:ac00
+MPD=$(/root/rt-pfsense-ip.sh ipp) # 2001:8a0:fcef:ac00
 
 lgm() { echo "$(date +'%Y-%m-%d %H:%M:%S') $1" >> "$LOG" 2>&1; }
 far() { echo "$ARP" | grep -q "^?  *($1)  *at  *$2  *on  *igc1  *permanent" || { arp -S "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv4 ARP for $3: $1 -> $2"; }; }
-fnd() { echo "$NDP" | grep -q "^$1  *$2  *igc1  *permanent"                 || { ndp -s "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv6 NDP for $3: $1 -> $2"; }; }
+fnd() { [ -n "$MPD" ] || return 0; echo "$NDP" | grep -q "^$1  *$2  *igc1  *permanent" || { ndp -s "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv6 NDP for $3: $1 -> $2"; }; }
 fmd() {
   local i r
   for i; do
@@ -29,6 +29,7 @@ fmd() {
   done
 }
 
+[ -n "$MPD" ] || lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
 far "192.168.8.37" "48:21:0b:55:40:76" "hrv-intel5"
 fnd "$MPD::1005"   "48:21:0b:55:40:76" "hrv-intel5"
 far "192.168.8.40" "48:21:0b:52:6c:5e" "hrv-intel6"
