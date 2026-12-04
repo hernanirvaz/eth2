@@ -12,7 +12,6 @@ DN6="2001:4860:4860::8888 2001:4860:4860::8844 2606:4700:4700::1111 2606:4700:47
 
 if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 0 "$LCK" "$0" "$@";fi
 IP4=$(/root/rt-pfsense-ip.sh ip4) # 82.155.244.204
-IP6=$(/root/rt-pfsense-ip.sh ipd) # 2001:8a0:fcef:ac00
 tlg() { [ -f "$LOG" ] && [ "$(stat -f %z "$LOG" 2>$DNL || echo 0)" -ge 1048576 ]; }
 lgm() { tlg && mv -f "$LOG" "${LOG}.0";echo "$(date +'%Y-%m-%d %H:%M:%S') $1" >> "$LOG" 2>&1; }
 pig() { ping -c $2 -o -W 1000 $1 > $DNL 2>&1; }
@@ -34,15 +33,29 @@ t46() { qd4 &&   qd6; }
 kd6() { local w=0;while qd6 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 k46() { local w=0;while q46 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 wd6() { local w=0;while qn6 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
-ks6() { [ -n "$IP6" ] || return 0;pfctl -i "$WAN" -k "$IP6::/56" > $DNL 2>&1;pfctl -i "$WAN" -k ::/0 -k "$IP6::/56" > $DNL 2>&1; }
+ks6() {
+    local d l
+    d=$(/root/rt-pfsense-ip.sh ipd)
+    l=$(/root/rt-pfsense-ip.sh ipp)
+    [ -n "$d" ] && { pfctl -i "$WAN" -k "$d::/56" > $DNL 2>&1; pfctl -i "$WAN" -k ::/0 -k "$d::/56" > $DNL 2>&1; }
+    if [ -n "$l" ] && [ "$l" != "$d" ]; then
+        pfctl -i "$WAN" -k "$l::/56" > $DNL 2>&1
+        pfctl -i "$WAN" -k ::/0 -k "$l::/56" > $DNL 2>&1
+    fi
+}
 r6o() { killall -15 dhcp6c > $DNL 2>&1;kd6 15;qd6 && killall -9 dhcp6c > $DNL 2>&1;rm -f /var/run/dhcp6c*.pid > $DNL 2>&1;ks6;sd6; }
 dtn() {
-    local j w p
+    local j w p i
     p="/var/run/dhclient.${WAN}.pid"
+    i=$(/root/rt-pfsense-ip.sh ip4)
     killall -15 dhclient dhcp6c > $DNL 2>&1;k46 20;q46 && killall -9 dhclient dhcp6c > $DNL 2>&1
     rm -f $p /var/run/dhcp6c*.pid > $DNL 2>&1
     arp -d -i "$WAN" -a > $DNL 2>&1
-    if [ -n "$IP4" ]; then
+    if [ -n "$i" ]; then
+        pfctl -i "$WAN"              -k "$i" > $DNL 2>&1
+        pfctl -i "$WAN" -k 0.0.0.0/0 -k "$i" > $DNL 2>&1
+    fi
+    if [ -n "$IP4" ] && [ "$IP4" != "$i" ]; then
         pfctl -i "$WAN"              -k "$IP4" > $DNL 2>&1
         pfctl -i "$WAN" -k 0.0.0.0/0 -k "$IP4" > $DNL 2>&1
     fi
@@ -66,12 +79,22 @@ mer() {
     k=$?;[ "$k" -ne 0 ] && lgm "Failed to reboot GR241AG."
     return "$k"
 }
+pdc() {
+    local d l
+    d=$(/root/rt-pfsense-ip.sh ipd)
+    l=$(/root/rt-pfsense-ip.sh ipp)
+    [ -n "$d" ] && [ -n "$l" ] && [ "$d" != "$l" ] && {
+        lgm "[CRITICAL] MEO IPv6 PD changed (delegated $d != LAN $l); static LAN/IOT IPv6 broken."
+        return 0
+    }
+    return 1
+}
 
-if pi4;then pi6 && exit 0;r6o;sleep 30;if pit;then lgm "WAN IPv6 recovered after dhcp6c reset.";exit 0;elif pi4;then lgm "[WARN] WAN IPv6 unreachable (IPv4 OK).";exit 1;fi;fi
+if pi4;then pi6 && exit 0;pdc && exit 1;r6o;sleep 30;if pit;then lgm "WAN IPv6 recovered after dhcp6c reset.";exit 0;elif pi4;then pdc || lgm "[WARN] WAN IPv6 unreachable (IPv4 OK).";exit 1;fi;fi
 ifd;sleep 5;ifu;sleep 45
-if pit;then lgm "WAN recovered after physical bounce.";exit 0;elif pi4;then r6o;sleep 30;if pit;then lgm "WAN recovered after physical bounce."     ;exit 0;elif pi4;then lgm "[WARN] WAN IPv4 recovered after physical bounce (IPv6 unreachable).";exit 1;fi;fi
+if pit;then lgm "WAN recovered after physical bounce.";exit 0;elif pi4;then pdc && exit 1;r6o;sleep 30;if pit;then lgm "WAN recovered after physical bounce.";exit 0;elif pi4;then pdc || lgm "[WARN] WAN IPv4 recovered after physical bounce (IPv6 unreachable).";exit 1;fi;fi
 dtn;sleep 35
-if pit;then lgm "WAN recovered after daemon reset."   ;exit 0;elif pi4;then lgm "[WARN] WAN IPv4 recovered after daemon reset (IPv6 unreachable)."  ;exit 1;fi
+if pit;then lgm "WAN recovered after daemon reset."   ;exit 0;elif pi4;then pdc || lgm "[WARN] WAN IPv4 recovered after daemon reset (IPv6 unreachable)."  ;exit 1;fi
 mer;sleep 180;dtn;sleep 35
-if pit;then lgm "WAN recovered after GR241AG reboot." ;exit 0;elif pi4;then lgm "[WARN] WAN IPv4 recovered after GR241AG reboot (IPv6 unreachable).";exit 1;fi
+if pit;then lgm "WAN recovered after GR241AG reboot." ;exit 0;elif pi4;then pdc || lgm "[WARN] WAN IPv4 recovered after GR241AG reboot (IPv6 unreachable).";exit 1;fi
 lgm "[CRITICAL] Upstream MEO FTTH outage confirmed."  ;exit 1

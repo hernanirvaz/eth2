@@ -731,19 +731,17 @@ function eco {
 function bop {
   local e=9004;bnt || e=9000
   pae $e clp2p
-  pde 5052 clapi delete
-  nfw 5052 clapi
+  nfw 5052/tcp clapi
   pae "$((e+1))/udp" clquic
 }
 function bco {
   local e=9004;bnt || e=9000
   pde $e clp2p
-  pde 5052 clapi
-  nfw 5052 clapi delete
+  nfw 5052/tcp clapi delete
   pde "$((e+1))/udp" clquic
 }
-function vop { nfw 5064 vcapi       ;pde 5064 vcapi delete; }
-function vco { nfw 5064 vcapi delete;pde 5064 vcapi       ; }
+function vop { nfw 5064/tcp vcapi       ; }
+function vco { nfw 5064/tcp vcapi delete; }
 # enable/start eth-geth eth-beacon eth-validator prometheus prometheus-node-exporter grafana-server mev-boost
 function ge  { eop;wsr;cex $s04 $s10; }                                                                                                                       # enable eth-geth
 function ue  { eop;wsr;cex $s04 $s11; }                                                                                                                       # enable eth-besu

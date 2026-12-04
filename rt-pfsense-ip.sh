@@ -18,10 +18,10 @@ i4c() { ifconfig $WAN inet 2>$DNL | awk '/inet +/ {print $2;exit}'; }
 i4l() { local i;i=$(grep -hiE 'bound +to' $LOG 2>$DNL | tail -1 | awk '{print $8}');[ -z "$i" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && i=$(awk '/fixed-address +/ {sub(/;/,"",$2);i=$2} END{print i}' "/var/db/dhclient.leases.$WAN");[ -z "$i" ] && i=$WIP;echo $i; }
 i6c() { ifconfig $LAN inet6 2>$DNL | awk '/inet6 +/ && $2 !~ /^fe80:/ {print $2;exit}'; }
 i6e() { ifconfig $LAN inet6 2>$DNL | awk '/inet6 +fe80/ {sub(/fe80::/,"",$2);sub(/%.*$/,"",$2);print $2;exit}'; }
-i6l() { local i;i=$(grep -hiE '(create|update) +a +prefix' $LOG 2>$DNL | tail -1 | awk '{sub(/\/.*/,"",$9);sub(/::$/,"",$9);print $9}');[ -z "$i" ] && i=$(sed -nE 's/.*prefix[[:blank:]]+([0-9a-fA-F:]+)::\/.*/\1/p' /var/etc/dhcp6c.conf /root/rt-pfsense-dhcp6c.conf 2>$DNL | head -1);[ -z "$i" ] && i=$MPD;echo $i; }
+i6l() { grep -hiE '(create|update) +a +prefix' $LOG 2>$DNL | tail -1 | awk '{sub(/\/.*/,"",$9);sub(/::$/,"",$9);print $9}'; }
 ip4() { local i;i=$(i4c);if [ -n "$i" ];then echo $i;else i4l;fi; }
-ip6() { echo $(i6l):$(i6e); }
-i6p() { local p;p=$(i6c | awk -F: '{print $1":"$2":"$3":"$4}');echo "${p:-$MPD}"; }
+ip6() { local p; p=$(i6l);[ -n "$p" ] && echo "${p}:$(i6e)" || i6c; }
+i6p() { i6c | awk -F: 'NF{z=":";for(i=NF;i<9;i++)z=z"0:";sub(/::/,z);split($0,h,":");print h[1]":"h[2]":"h[3]":"h[4]}'; }
 ipg() {
     local n a b c d e f g
     e='\033[0;32m'
@@ -40,7 +40,7 @@ ipg() {
     a=$(i4c)
     b=$(i6c)
     c=$(i4l)
-    d=$(i6l):$(i6e)
+    d=$(i6l);d=${d:+$d:$(i6e)}
     printf 'IPs ifconfig\t\tIPv4:\t%s\tIPv6:\t%s\nIPs logs\t\tLGv4:\t%s\tLGv6:\t%s ' "$a" "$b" "$c" "$d"
     if [ -n "$a" ] && [ "$a" = "$c" ] && [ -n "$b" ] && [ "$b" = "$d" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
 }
