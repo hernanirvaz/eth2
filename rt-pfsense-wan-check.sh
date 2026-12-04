@@ -83,10 +83,7 @@ pdc() {
     local d l
     d=$(/root/rt-pfsense-ip.sh ipd)
     l=$(/root/rt-pfsense-ip.sh ipp)
-    [ -n "$d" ] && [ -n "$l" ] && [ "$d" != "$l" ] && {
-        lgm "[CRITICAL] MEO IPv6 PD changed (delegated $d != LAN $l); static LAN/IOT IPv6 broken."
-        return 0
-    }
+    [ -n "$d" ] && [ -n "$l" ] && [ "$d" != "$l" ] && { lgm "[CRITICAL] MEO IPv6 PD changed (delegated $d != LAN $l); static LAN/IOT IPv6 broken.";return 0; }
     return 1
 }
 
