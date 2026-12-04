@@ -2,12 +2,10 @@
 # pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0-CURRENT@bf06074106cf
 # Auxiliary script to obtain pfSense network information
 # netstat -rn formats default routes with numeric CIDR notation
-# Log Compression none, Log Retention Count 7
 
 DNL='/dev/null'
 WAN="igc0"
 LAN="igc1"
-MPD="2001:8a0:fcef:ac00"
 WIP='82.155.244.204'
 LOG="$DNL $(ls -tr /var/log/dhcpd.log /var/log/dhcpd.log.[0-9]   2>$DNL)"
 SYL="$DNL $(ls -tr /var/log/system.log /var/log/system.log.[0-9] 2>$DNL)"
