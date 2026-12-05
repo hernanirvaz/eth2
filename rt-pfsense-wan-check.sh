@@ -39,6 +39,7 @@ t46() { qd4 &&   qd6; }
 kd6() { local w=0;while qd6 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 k46() { local w=0;while q46 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 wd6() { local w=0;while qn6 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
+sp6() { /root/rt-pfsense-ip.sh ipd > $DNL 2>&1; }
 ks6() {
     local d l
     d=$(/root/rt-pfsense-ip.sh ipd)
@@ -109,27 +110,27 @@ v6w() {
 }
 
 if pi4;then
-    pi6 && exit 0;pdc && exit 1
+    pi6 && { sp6;exit 0; };pdc && exit 1
     r6o;sleep 30
-    if pit;then lgm "WAN IPv6 recovered after dhcp6c reset.";exit 0
+    if pit;then sp6;lgm "WAN IPv6 recovered after dhcp6c reset.";exit 0
     elif pi4;then if pdc;then :;else v6w "WAN IPv6 unreachable (IPv4 OK)";fi;exit 1
     fi
 fi
 ifd;sleep 5;ifu;sleep 45
-if pit;then lgm "WAN recovered after physical bounce.";exit 0
+if pit;then sp6;lgm "WAN recovered after physical bounce.";exit 0
 elif pi4;then
     pdc && { lgm "[WARN] WAN IPv4 recovered after physical bounce (IPv6 PD changed).";exit 1; }
     r6o;sleep 30
-    if pit;then lgm "WAN recovered after physical bounce.";exit 0
+    if pit;then sp6;lgm "WAN recovered after physical bounce.";exit 0
     elif pi4;then if pdc;then lgm "[WARN] WAN IPv4 recovered after physical bounce (IPv6 PD changed).";else v6w "WAN IPv4 recovered after physical bounce (IPv6 unreachable)";fi;exit 1
     fi
 fi
 dtn;sleep 35
-if pit;then lgm "WAN recovered after daemon reset.";exit 0
+if pit;then sp6;lgm "WAN recovered after daemon reset.";exit 0
 elif pi4;then if pdc;then lgm "[WARN] WAN IPv4 recovered after daemon reset (IPv6 PD changed).";else v6w "WAN IPv4 recovered after daemon reset (IPv6 unreachable)";fi;exit 1
 fi
 mer;sleep 180;dtn;sleep 35
-if pit;then lgm "WAN recovered after GR241AG reboot.";exit 0
+if pit;then sp6;lgm "WAN recovered after GR241AG reboot.";exit 0
 elif pi4;then if pdc;then lgm "[WARN] WAN IPv4 recovered after GR241AG reboot (IPv6 PD changed).";else v6w "WAN IPv4 recovered after GR241AG reboot (IPv6 unreachable)";fi;exit 1
 fi
 lgm "[CRITICAL] Upstream MEO FTTH outage confirmed.";exit 1
