@@ -7,19 +7,35 @@ DNL='/dev/null'
 WAN="igc0"
 LAN="igc1"
 WIP='82.155.244.204'
-LOG="$DNL $(ls -tr /var/log/dhcpd.log /var/log/dhcpd.log.[0-9]   2>$DNL)"
-SYL="$DNL $(ls -tr /var/log/system.log /var/log/system.log.[0-9] 2>$DNL)"
+lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
+LOG="$DNL $(lgl /var/log/dhcpd.log)"
+SYL="$DNL $(lgl /var/log/system.log)"
 
+n6p() {
+    awk -v r="${1:-1..4}" 'NF{
+        sub(/\/.*/,""); sub(/%.*$/,"")
+        if ($0 ~ /^::/) $0 = "0" $0
+        if ($0 ~ /::$/) $0 = $0 "0"
+        n = split($0, _, ":")
+        if (index($0, "::")) { z = ":"; for (i = n; i <= 8; i++) z = z "0:"; sub(/::/, z) }
+        split($0, h, ":")
+        for (i = 1; i <= 8; i++) { sub(/^0+/, "", h[i]); if (h[i] == "") h[i] = "0"; h[i] = tolower(h[i]) }
+        if (r == "56") { while (length(h[4]) < 4) h[4] = "0" h[4]; h[4] = substr(h[4], 1, 2) "00"; sub(/^0+/, "", h[4]); if (h[4] == "") h[4] = "0" }
+        if (r == "5..8") print h[5]":"h[6]":"h[7]":"h[8]
+        else             print h[1]":"h[2]":"h[3]":"h[4]
+    }'
+}
 ifo() { ifconfig $1 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^i/* i/'; }
 nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%'; }
 i4c() { ifconfig $WAN inet 2>$DNL | awk '/inet +/ {print $2;exit}'; }
 i4l() { local i;i=$(grep -hiE 'bound +to' $LOG 2>$DNL | tail -1 | awk '{print $8}');[ -z "$i" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && i=$(awk '/fixed-address +/ {sub(/;/,"",$2);i=$2} END{print i}' "/var/db/dhclient.leases.$WAN");[ -z "$i" ] && i=$WIP;echo $i; }
-i6c() { ifconfig $LAN inet6 2>$DNL | awk '/inet6 +/ && $2 !~ /^fe80:/ {print $2;exit}'; }
-i6e() { ifconfig $LAN inet6 2>$DNL | awk '/inet6 +fe80/ {sub(/fe80::/,"",$2);sub(/%.*$/,"",$2);print $2;exit}'; }
-i6l() { grep -hiE '(create|update) +a +prefix' $LOG 2>$DNL | tail -1 | awk '{sub(/\/.*/,"",$9);sub(/::$/,"",$9);print $9}'; }
+i6c() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '/inet6 +/ && $2 !~ /^fe80:/ {print $2;exit}'; }
+i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '/inet6 +fe80/ {print $2;exit}' | n6p 5..8; }
+i6l() { grep -hiE '(create|update) +a +prefix' $LOG 2>$DNL | tail -1 | awk '{for(i=1;i<NF;i++)if($i=="prefix"){print $(i+1);exit}}' | n6p 56; }
 ip4() { local i;i=$(i4c);if [ -n "$i" ];then echo $i;else i4l;fi; }
-ip6() { local p; p=$(i6l);[ -n "$p" ] && echo "${p}:$(i6e)" || i6c; }
-i6p() { i6c | awk -F: 'NF{z=":";for(i=NF;i<9;i++)z=z"0:";sub(/::/,z);split($0,h,":");print h[1]":"h[2]":"h[3]":"h[4]}'; }
+ip6() { local p e;p=$(i6l);e=$(i6e);[ -n "$p" ] && [ -n "$e" ] && echo "${p}:${e}" || i6c; }
+i6p() { i6c "$1" | n6p; }
+ip5() { case "$1" in *:*) echo "$1" | n6p 56 ;; *) i6c "${1:-$LAN}" | n6p 56 ;; esac; }
 ipg() {
     local n a b c d e f g
     e='\033[0;32m'
@@ -44,11 +60,12 @@ ipg() {
 }
 ipi() { ifo igc0;ifo igc1;ifo igc2;ifo igc3; }
 ifs() { local i r e v s;e='s%^.+ media: Ethernet autoselect';for i;do r=$(ifconfig "$i" 2>$DNL | tr -s '\n\t' ' ');v=$(echo "$r" | sed -En "$e \(([^)]+)\) status: .+nd6 o.+$%\1%p");s=$(echo "$r" | sed -En "$e.* status: (.+) nd6 o.+$%\1%p");echo -e "PFS $i $s\t\t$v";done; }
-iph() { echo -e "Usage: rt-pfsense-ip.sh ip{46pdcrngsa} show LAN {ip4,ip6}/(p)refix Delegation//Prefix (d)elegation/(c)onfig/(r)oute/(n)eighbor/(g)ateways & IPs Validation/Interface (s)peed/(a)ll"; }
+iph() { echo -e "Usage: rt-pfsense-ip.sh ip{465pdcrngsa} show LAN {ip4,ip6}/canonical 56 prefix of igc[13]|<IPv6 address>/(p)refix Delegation//Prefix (d)elegation/(c)onfig/(r)oute/(n)eighbor/(g)ateways & IPs Validation/Interface (s)peed/(a)ll"; }
 
 p=${1:-nada}
 if   [ "$p" = ip4 ];then ip4
 elif [ "$p" = ip6 ];then ip6
+elif [ "$p" = ip5 ];then ip5 "$2"
 elif [ "$p" = ipp ];then i6p
 elif [ "$p" = ipd ];then i6l
 elif [ "$p" = ipc ];then ipi

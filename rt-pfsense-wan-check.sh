@@ -23,7 +23,13 @@ pit() { pi4 && pi6; }
 sfc() { local i;/root/rt-pfsense-igc-fc.sh 0 > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to reset flow control."             ;return $i; }
 ifu() { local i;ifconfig $WAN up             > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to bring $WAN up.";sfc;i=$((i + $?));return $i; }
 ifd() { local i;ifconfig $WAN down           > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to bring $WAN down."                ;return $i; }  
-sd6() { local f d;f='/root/rt-pfsense-dhcp6c.conf';d='/var/etc/dhcp6c.conf';[ -f "$f" ] && cp "$f" "$d" > $DNL 2>&1;dhcp6c -D -n -c "$d" -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1; }
+sd6() {
+    local f d
+    f='/root/rt-pfsense-dhcp6c.conf';d='/var/etc/dhcp6c.conf'
+    [ -f "$f" ] && cp "$f" "$d" > $DNL 2>&1
+    [ -r "$d" ] || { lgm "[ERROR] Missing dhcp6c config $d.";return 1; }
+    dhcp6c -D -n -c "$d" -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1
+}
 qd4() { pgrep -qx dhclient; }
 qd6() { pgrep -qx dhcp6c  ; }
 qp6() { pgrep -qF "$1"    ; }
@@ -36,7 +42,7 @@ wd6() { local w=0;while qn6 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
 ks6() {
     local d l
     d=$(/root/rt-pfsense-ip.sh ipd)
-    l=$(/root/rt-pfsense-ip.sh ipp)
+    l=$(/root/rt-pfsense-ip.sh ip5 igc1)
     [ -n "$d" ] && { pfctl -i "$WAN" -k "$d::/56" > $DNL 2>&1; pfctl -i "$WAN" -k ::/0 -k "$d::/56" > $DNL 2>&1; }
     if [ -n "$l" ] && [ "$l" != "$d" ]; then
         pfctl -i "$WAN" -k "$l::/56" > $DNL 2>&1
@@ -80,18 +86,50 @@ mer() {
     return "$k"
 }
 pdc() {
-    local d l
+    local d l o
     d=$(/root/rt-pfsense-ip.sh ipd)
-    l=$(/root/rt-pfsense-ip.sh ipp)
-    [ -n "$d" ] && [ -n "$l" ] && [ "$d" != "$l" ] && { lgm "[CRITICAL] MEO IPv6 PD changed (delegated $d != LAN $l); static LAN/IOT IPv6 broken.";return 0; }
+    l=$(/root/rt-pfsense-ip.sh ip5 igc1)
+    o=$(/root/rt-pfsense-ip.sh ip5 igc3)
+    if [ -n "$d" ] && [ -n "$l" ] && [ "$d" != "$l" ]; then
+        lgm "[CRITICAL] MEO IPv6 PD changed (delegated ${d}::/56 != LAN ${l}::/56); IPv4 unaffected, manual update required."
+        return 0
+    fi
+    if [ -n "$d" ] && [ -n "$o" ] && [ "$d" != "$o" ]; then
+        lgm "[CRITICAL] MEO IPv6 PD mismatch on IOT (delegated ${d}::/56 != IOT ${o}::/56); manual update required."
+        return 0
+    fi
     return 1
 }
+v6w() {
+    local d g s
+    d=$(/root/rt-pfsense-ip.sh ipd)
+    g=$(netstat -rn 2>$DNL | awk -v w="$WAN" '$1 ~ /^(default|::\/0)$/ && $NF == w {print $2;exit}')
+    s="dhcp6c=$(qd6 && echo up || echo down),PD=${d:-none},gw6=${g:-none}"
+    lgm "[WARN] $1 ($s)."
+}
 
-if pi4;then pi6 && exit 0;pdc && exit 1;r6o;sleep 30;if pit;then lgm "WAN IPv6 recovered after dhcp6c reset.";exit 0;elif pi4;then pdc || lgm "[WARN] WAN IPv6 unreachable (IPv4 OK).";exit 1;fi;fi
+if pi4;then
+    pi6 && exit 0;pdc && exit 1
+    r6o;sleep 30
+    if pit;then lgm "WAN IPv6 recovered after dhcp6c reset.";exit 0
+    elif pi4;then if pdc;then :;else v6w "WAN IPv6 unreachable (IPv4 OK)";fi;exit 1
+    fi
+fi
 ifd;sleep 5;ifu;sleep 45
-if pit;then lgm "WAN recovered after physical bounce.";exit 0;elif pi4;then pdc && exit 1;r6o;sleep 30;if pit;then lgm "WAN recovered after physical bounce.";exit 0;elif pi4;then pdc || lgm "[WARN] WAN IPv4 recovered after physical bounce (IPv6 unreachable).";exit 1;fi;fi
+if pit;then lgm "WAN recovered after physical bounce.";exit 0
+elif pi4;then
+    pdc && { lgm "[WARN] WAN IPv4 recovered after physical bounce (IPv6 PD changed).";exit 1; }
+    r6o;sleep 30
+    if pit;then lgm "WAN recovered after physical bounce.";exit 0
+    elif pi4;then if pdc;then lgm "[WARN] WAN IPv4 recovered after physical bounce (IPv6 PD changed).";else v6w "WAN IPv4 recovered after physical bounce (IPv6 unreachable)";fi;exit 1
+    fi
+fi
 dtn;sleep 35
-if pit;then lgm "WAN recovered after daemon reset."   ;exit 0;elif pi4;then pdc || lgm "[WARN] WAN IPv4 recovered after daemon reset (IPv6 unreachable)."  ;exit 1;fi
+if pit;then lgm "WAN recovered after daemon reset.";exit 0
+elif pi4;then if pdc;then lgm "[WARN] WAN IPv4 recovered after daemon reset (IPv6 PD changed).";else v6w "WAN IPv4 recovered after daemon reset (IPv6 unreachable)";fi;exit 1
+fi
 mer;sleep 180;dtn;sleep 35
-if pit;then lgm "WAN recovered after GR241AG reboot." ;exit 0;elif pi4;then pdc || lgm "[WARN] WAN IPv4 recovered after GR241AG reboot (IPv6 unreachable).";exit 1;fi
-lgm "[CRITICAL] Upstream MEO FTTH outage confirmed."  ;exit 1
+if pit;then lgm "WAN recovered after GR241AG reboot.";exit 0
+elif pi4;then if pdc;then lgm "[WARN] WAN IPv4 recovered after GR241AG reboot (IPv6 PD changed).";else v6w "WAN IPv4 recovered after GR241AG reboot (IPv6 unreachable)";fi;exit 1
+fi
+lgm "[CRITICAL] Upstream MEO FTTH outage confirmed.";exit 1
