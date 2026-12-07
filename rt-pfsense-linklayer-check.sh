@@ -37,21 +37,18 @@ fmd() {
     echo "$r" | grep -q "status: active" && { echo "$r" | grep -q "1000baseT <full-duplex" || lgm "[ERROR] Interface $i is not at 1000baseT <full-duplex>"; }
   done
 }
+i4f() { local t;t="${IPF}.$$"; printf '%s\n' "$1" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL;} 
 w4k() {
-    local c4 o4="" t
-    c4=$(/root/rt-pfsense-ip.sh ipw)
-    [ -n "$c4" ] || return 0
-    [ -f "$IPF" ] && read -r o4 < "$IPF" 2>$DNL
-    if [ -z "$o4" ]; then
-        t="${IPF}.$$"; printf '%s\n' "$c4" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL
-        return 0
-    fi
-    if [ "$c4" != "$o4" ]; then
-        pfctl -i "$WAN"              -k "$o4" > $DNL 2>&1
-        pfctl -i "$WAN" -k 0.0.0.0/0 -k "$o4" > $DNL 2>&1
-        /root/rt-pfsense-ip.sh ipk
-        t="${IPF}.$$"; printf '%s\n' "$c4" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL
-        lgm "[WARN] WAN IPv4 changed ($o4 -> $c4); purged orphaned IPv4 WAN states."
+    local c o t
+    o='';c=$(/root/rt-pfsense-ip.sh ipw)
+    [ -n "$c" ] || return 0
+    [ -f "$IPF" ] && read -r o < "$IPF" 2>$DNL
+    [ -z "$o"   ] && { i4f $c;o=$c; }
+    if [ "$c" != "$o" ]; then
+        pfctl -i "$WAN"              -k "$o" > $DNL 2>&1
+        pfctl -i "$WAN" -k 0.0.0.0/0 -k "$o" > $DNL 2>&1
+        /root/rt-pfsense-ip.sh ipk;i4f $c
+        lgm "[WARN] WAN IPv4 changed ($o -> $c); purged orphaned IPv4 WAN states."
     fi
 }
 
