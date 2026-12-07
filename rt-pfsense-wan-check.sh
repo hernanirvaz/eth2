@@ -66,7 +66,7 @@ dtn() {
         pfctl -i "$WAN"              -k "$IP4" > $DNL 2>&1
         pfctl -i "$WAN" -k 0.0.0.0/0 -k "$IP4" > $DNL 2>&1
     fi
-    ks6
+    ks6;/root/rt-pfsense-ip.sh ipk
     pfSctl -c "interface reload wan" > $DNL 2>&1
     w=0;while ! qd4 && [ ! -s "$p" ] && [ "$w" -lt 10 ];do sleep 1;w=$((w + 1));done
     w=0;while   qd4 && [ ! -s "$p" ] && [ "$w" -lt 65 ];do sleep 1;w=$((w + 1));done

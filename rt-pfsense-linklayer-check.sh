@@ -8,8 +8,10 @@
 DNL='/dev/null'
 LCK="/var/run/linklayer-check.lck"
 LOG="/root/lkl-check.log"
+WAN="igc0"
+IPF="/tmp/rt-pfsense-ip4.$WAN"
 
-if [ -z "$LLL" ]; then export LLL=1;exec lockf -s -k -t 0 "$LCK" "$0" "$@";fi
+if [ -z "$LLL" ]; then export LLL=1;exec lockf -s -k -t 35 "$LCK" "$0" "$@";fi
 ARP="$(arp -an 2>$DNL)"
 NDP="$(ndp -an 2>$DNL)"
 MPD=$(/root/rt-pfsense-ip.sh ipp)      # 2001:8a0:fcef:ac00 (LAN /64)
@@ -35,6 +37,23 @@ fmd() {
     echo "$r" | grep -q "status: active" && { echo "$r" | grep -q "1000baseT <full-duplex" || lgm "[ERROR] Interface $i is not at 1000baseT <full-duplex>"; }
   done
 }
+w4k() {
+    local c4 o4="" t
+    c4=$(/root/rt-pfsense-ip.sh ipw)
+    [ -n "$c4" ] || return 0
+    [ -f "$IPF" ] && read -r o4 < "$IPF" 2>$DNL
+    if [ -z "$o4" ]; then
+        t="${IPF}.$$"; printf '%s\n' "$c4" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL
+        return 0
+    fi
+    if [ "$c4" != "$o4" ]; then
+        pfctl -i "$WAN"              -k "$o4" > $DNL 2>&1
+        pfctl -i "$WAN" -k 0.0.0.0/0 -k "$o4" > $DNL 2>&1
+        /root/rt-pfsense-ip.sh ipk
+        t="${IPF}.$$"; printf '%s\n' "$c4" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL
+        lgm "[WARN] WAN IPv4 changed ($o4 -> $c4); purged orphaned IPv4 WAN states."
+    fi
+}
 
 [ -n "$MPD" ] || lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
 
@@ -48,4 +67,5 @@ far "192.168.8.31" "00:01:2e:a0:88:ea" "hrv-zotac3"
 fnd "$MPD::1003"   "00:01:2e:a0:88:ea" "hrv-zotac3"
 fmd igc0 igc1
 /root/rt-pfsense-igc-fc.sh > $DNL 2>&1 || lgm "[ERROR] Failed to enforce igc flow control off."
+w4k
 exit 0

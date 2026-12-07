@@ -8,7 +8,7 @@ WAN="igc0"
 LAN="igc1"
 WIP='82.155.244.204'
 PD6="/root/rt-pfsense-pd.$WAN"
-lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
+lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' 2>$DNL | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
 LOG="$DNL $(lgl /var/log/dhcpd.log)"
 SYL="$DNL $(lgl /var/log/system.log)"
 F56='
@@ -26,13 +26,13 @@ function n56(s, r,   _, n, z, i, h) {
     if (r == "5..8") return h[5]":"h[6]":"h[7]":"h[8]
     return h[1]":"h[2]":"h[3]":"h[4]
 }'
-n6p() { awk -v r="${1:-1..4}" "$F56 "'NF{ s = n56($0, r); if (s != "") print s }'; }
-ifo() { ifconfig $1 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^i/* i/'; }
-nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%'; }
-i4c() { ifconfig $WAN inet 2>$DNL | awk '/inet +/ {print $2;exit}'; }
-i4l() { local i;i=$(grep -hiE 'bound +to' $LOG 2>$DNL | tail -1 | awk '{print $8}');[ -z "$i" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && i=$(awk '/fixed-address +/ {sub(/;/,"",$2);i=$2} END{print i}' "/var/db/dhclient.leases.$WAN");[ -z "$i" ] && i=$WIP;echo $i; }
-i6c() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '/inet6 +/ && $2 !~ /^fe80:/ {print $2;exit}'; }
-i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '/inet6 +fe80/ {print $2;exit}' | n6p 5..8; }
+n6p() { awk -v r="${1:-1..4}" "$F56 "'NF{ s = n56($0, r); if (s != "") print s }' 2>$DNL; }
+ifo() { ifconfig $1 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^i/* i/' 2>$DNL; }
+nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%' 2>$DNL; }
+i4c() { ifconfig $WAN inet 2>$DNL | awk '/inet +/ && $2 != "0.0.0.0" {print $2;exit}' 2>$DNL; }
+i4l() { local i;i=$(grep -hiE 'bound +to' $LOG 2>$DNL | tail -1 | awk '{print $8}' 2>$DNL);[ -z "$i" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && i=$(awk '/fixed-address +/ {sub(/;/,"",$2);i=$2} END{print i}' "/var/db/dhclient.leases.$WAN" 2>$DNL);[ -z "$i" ] && i=$WIP;echo $i; }
+i6c() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '/inet6 +/ && $2 !~ /^fe80:/ {print $2;exit}' 2>$DNL; }
+i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '/inet6 +fe80/ {print $2;exit}' 2>$DNL | n6p 5..8; }
 i6l() {
     local c p t
     [ -f "$PD6" ] && read -r c < "$PD6" 2>$DNL
@@ -65,12 +65,12 @@ ipg() {
     f='\033[1;5;31m'
     g='\033[0m'
     n=$(netstat -rn 2>$DNL)
-    a=$(echo "$n" | awk -v w="$WAN" '$1 ~ /^(default|0\.0\.0\.0(\/0)?)$/ && $NF == w {print $2;exit}')
-    b=$(echo "$n" | awk -v w="$WAN" '$1 ~ /^(default|::\/0)$/ && $NF == w {sub("%" w "$","",$2);print $2;exit}')
-    c=$(grep -hiE "New +Routers +\($WAN\):" $LOG 2>$DNL | tail -1 | awk '{print $NF}')
-    [ -z "$c" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && c=$(awk '/option routers +/ {sub(/;/,"",$3);i=$3} END{print i}' "/var/db/dhclient.leases.$WAN")
+    a=$(echo "$n" | awk -v w="$WAN" '$1 ~ /^(default|0\.0\.0\.0(\/0)?)$/ && $NF == w {print $2;exit}' 2>$DNL)
+    b=$(echo "$n" | awk -v w="$WAN" '$1 ~ /^(default|::\/0)$/ && $NF == w {sub("%" w "$","",$2);print $2;exit}' 2>$DNL) 
+    c=$(grep -hiE "New +Routers +\($WAN\):" $LOG 2>$DNL | tail -1 | awk '{print $NF}' 2>$DNL)
+    [ -z "$c" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && c=$(awk '/option routers +/ {sub(/;/,"",$3);i=$3} END{print i}' "/var/db/dhclient.leases.$WAN" 2>$DNL)
     d=$(sed -En "s%.*Received RA specifying route ([^[:space:]]+) for interface .*\($WAN\).*%\1%p" $SYL 2>$DNL | tail -1);d=${d%%\%*}
-    [ -z "$d" ] && d=$(ndp -r 2>$DNL | awk -v w="$WAN" '$0 ~ "if=" w {sub("%" w "$","",$1);print $1;exit}')
+    [ -z "$d" ] && d=$(ndp -r 2>$DNL | awk -v w="$WAN" '$0 ~ "if=" w {sub("%" w "$","",$1);print $1;exit}' 2>$DNL)
     [ -z "$d" ] && [ -f "/tmp/${WAN}_routerv6" ] && read -r d < "/tmp/${WAN}_routerv6" 2>$DNL && d=${d%%\%*}
     printf 'Gateways netstat\tIPv4:\t%s\tIPv6:\t%s\nGateways logs/ndp\tLGv4:\t%s\tLGv6:\t%s ' "$a" "$b" "$c" "$d"
     if [ -n "$a" ] && [ "$a" = "$c" ] && [ -n "$b" ] && [ "$b" = "$d" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
@@ -81,9 +81,23 @@ ipg() {
     printf 'IPs ifconfig\t\tIPv4:\t%s\tIPv6:\t%s\nIPs logs\t\tLGv4:\t%s\tLGv6:\t%s ' "$a" "$b" "$c" "$d"
     if [ -n "$a" ] && [ "$a" = "$c" ] && [ -n "$b" ] && [ "$b" = "$d" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
 }
+ksw() {
+    local c n
+    for c in 0.0.0.0/2 64.0.0.0/3 96.0.0.0/4 112.0.0.0/5 120.0.0.0/6 \
+             124.0.0.0/7 126.0.0.0/8 128.0.0.0/2 192.0.0.0/9 192.128.0.0/11 \
+             192.160.0.0/13 192.169.0.0/16 192.170.0.0/15 192.172.0.0/14 \
+             192.176.0.0/12 192.192.0.0/10 193.0.0.0/8 194.0.0.0/7 \
+             196.0.0.0/6 200.0.0.0/5 208.0.0.0/4 224.0.0.0/3; do
+        for n in "igc1 192.168.8.0/24" "igc3 192.168.7.0/24"; do
+            set -- $n
+            pfctl -i "$1" -k "$2" -k "$c" > $DNL 2>&1
+            pfctl -i "$1" -k "$c" -k "$2" > $DNL 2>&1
+        done
+    done
+}
 ipi() { ifo igc0;ifo igc1;ifo igc2;ifo igc3; }
 ifs() { local i r e v s;e='s%^.+ media: Ethernet autoselect';for i;do r=$(ifconfig "$i" 2>$DNL | tr -s '\n\t' ' ');v=$(echo "$r" | sed -En "$e \(([^)]+)\) status: .+nd6 o.+$%\1%p");s=$(echo "$r" | sed -En "$e.* status: (.+) nd6 o.+$%\1%p");echo -e "PFS $i $s\t\t$v";done; }
-iph() { echo -e "Usage: rt-pfsense-ip.sh ip{465pdcrngsa} show LAN {ip4,ip6}/canonical 56 prefix of igc[13]|<IPv6 address>/(p)refix Delegation//Prefix (d)elegation/(c)onfig/(r)oute/(n)eighbor/(g)ateways & IPs Validation/Interface (s)peed/(a)ll"; }
+iph() { echo "Usage: rt-pfsense-ip.sh ip{465pdcrngsawk} show LAN {ip4,ip6}/canonical 56 prefix of igc[13]|<IPv6 address>/(p)refix Delegation//Prefix (d)elegation/(c)onfig/(r)oute/(n)eighbor/(g)ateways & IPs Validation/Interface (s)peed/(a)ll/(w)orking IPv4 currently on igc0/(k)ill WAN-transit IPv4 states on igc1 and igc3)"; }
 
 p=${1:-nada}
 if   [ "$p" = ip4 ];then ip4
@@ -97,5 +111,7 @@ elif [ "$p" = ipn ];then ndp -an
 elif [ "$p" = ipg ];then ipg
 elif [ "$p" = ips ];then ifs igc0 igc1
 elif [ "$p" = ipa ];then ipi;nst
+elif [ "$p" = ipw ];then i4c
+elif [ "$p" = ipk ];then ksw
 else iph
 fi
