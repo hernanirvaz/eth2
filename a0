@@ -320,7 +320,7 @@ function pfs {
   elif [[ $1 = epc   ]];then msh -q $s "$d"
   elif [[ $1 = opc   ]];then msh -q $s "$m"
   elif [[ $1 = fcs   ]];then msh -q $s "/root/rt-pfsense-igc-fc-show.sh"
-  elif [[ $i = ip    ]];then msh -q $s "/root/rt-pfsense-ip.sh $1"
+  elif [[ $i = ip    ]];then msh -q $s "/root/rt-pfsense-ip.sh $1 $2"
   elif [[ $1 = dsk   ]];then msh -q $s "smartctl -a /dev/ada0|grep -E 'Model:|^ID#|^ *(5|9|187) +[A-Z]'"
   elif [[ $1 = dns   ]];then msh -q $s "/root/rt-pfsense-log-check.sh resolver ${2:-24}"
   elif [[ $1 = gw    ]];then msh -q $s "/root/rt-pfsense-log-check.sh gateways ${2:-24}"

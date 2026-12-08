@@ -42,7 +42,7 @@ w4k() {
     local c o t
     o='';c=$(/root/rt-pfsense-ip.sh ipw)
     [ -n "$c" ] || return 0
-    [ -f "$IPF" ] && read -r o < "$IPF" 2>$DNL
+    [ -s "$IPF" ] && read -r o < "$IPF" 2>$DNL
     [ -z "$o"   ] && { i4f $c;o=$c; }
     if [ "$c" != "$o" ]; then
         pfctl -i "$WAN"              -k "$o" > $DNL 2>&1
@@ -52,7 +52,7 @@ w4k() {
     fi
 }
 
-[ -n "$MPD" ] || lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
+[ -s "$IPF" ] && [ -z "$MPD" ] && lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
 
 far "192.168.8.37" "48:21:0b:55:40:76" "hrv-intel5"
 fnd "$MPD::1005"   "48:21:0b:55:40:76" "hrv-intel5"
