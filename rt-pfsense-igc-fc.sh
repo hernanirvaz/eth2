@@ -2,9 +2,10 @@
 # pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0-CURRENT@bf06074106cf
 # Cycles each port igc[0123] (or specified port index) to clear CTRL.RFCE and CTRL.TFCE
 # Triggers:
-#   - shellcmd: /root/rt-pfsense-igc-fc.sh [-b] [port_index ...]
+#   - shellcmd: /root/rt-pfsense-igc-fc.sh -b
 #      option -b spawns the detached 180 s boot watcher for slow-booting downstream peers (GR241AG / Archer C6)
 #      options -w and -n are used internally by the boot watcher and should not be used in shellcmd
+#      [port_index ...] default 0 1 2 3
 #   - inside    /root/rt-pfsense-wan-check.sh
 #   - inside    /root/rt-pfsense-linklayer-check.sh
 

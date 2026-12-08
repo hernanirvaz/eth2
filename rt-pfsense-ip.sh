@@ -97,7 +97,20 @@ ksw() {
 }
 ipi() { ifo igc0;ifo igc1;ifo igc2;ifo igc3; }
 ifs() { local i r e v s;e='s%^.+ media: Ethernet autoselect';for i;do r=$(ifconfig "$i" 2>$DNL | tr -s '\n\t' ' ');v=$(echo "$r" | sed -En "$e \(([^)]+)\) status: .+nd6 o.+$%\1%p");s=$(echo "$r" | sed -En "$e.* status: (.+) nd6 o.+$%\1%p");echo -e "PFS $i $s\t\t$v";done; }
-iph() { echo "Usage: rt-pfsense-ip.sh ip{465pdcrngsawk} show LAN {ip4,ip6}/canonical 56 prefix of igc[13]|<IPv6 address>/(p)refix Delegation//Prefix (d)elegation/(c)onfig/(r)oute/(n)eighbor/(g)ateways & IPs Validation/Interface (s)peed/(a)ll/(w)orking IPv4 currently on igc0/(k)ill WAN-transit IPv4 states on igc1 and igc3)"; }
+ipz() { echo -e "ip{465pdcrngsawk}
+\t\t\tshow LAN IP(4)/IP(6)
+\t\t\tcanonical (5)6 prefix from [igc{1,3}|<IPv6 address>]
+\t\t\t(p)refix Delegation from ifconfig [igc{1,3}]
+\t\t\tPrefix (d)elegation from logs
+\t\t\tipg{0,1,2,3} (c)onfiguration
+\t\t\t(r)outing tables
+\t\t\tIPv6 (n)eighbor discovery
+\t\t\t(g)ateways & IPs Validation
+\t\t\tInterface igc{0,1} current media (s)peed
+\t\t\t(a)ll ipg{0,1,2,3} configuration & routing tables
+\t\t\t(w)orking IPv4 currently on igc0
+\t\t\t(k)ill WAN-transit IPv4 states on igc[13]"
+}
 
 p=${1:-nada}
 if   [ "$p" = ip4 ];then ip4
@@ -113,5 +126,6 @@ elif [ "$p" = ips ];then ifs igc0 igc1
 elif [ "$p" = ipa ];then ipi;nst
 elif [ "$p" = ipw ];then i4c
 elif [ "$p" = ipk ];then ksw
-else iph
+elif [ "$p" = ipz ];then ipz
+else echo -e "Usage: rt-pfsense-ip.sh $(ipz)"
 fi
