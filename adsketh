@@ -179,7 +179,7 @@ hlp () {
   echo;leh
 }
 
-zls hrv-protectli hrv-zotac2 hrv-zotac3 hrv-zotac4 hrv-intel5 hrv-intel6
+zls hrv-zotac1 hrv-zotac2 hrv-zotac3 hrv-zotac4 hrv-intel5 hrv-intel6
 vls ns31198432.ip-51-89-64.eu
 
 alias wgp='sudo wg-quick down wg0'
@@ -191,7 +191,7 @@ alias wgs='sudo wg show'
 alias mr='echo meo@192.168.1.254:$V ;telnet 192.168.1.254'
 alias lr='echo leox@192.168.100.1:$V ;telnet 192.168.100.1'
 alias zp="ecv hrv-intel6 hrv-intel5 hrv-zotac4 hrv-zotac3 hrv-zotac2"
-alias zo="ocv hrv-intel6 hrv-intel5 hrv-zotac4 hrv-zotac3 hrv-zotac2;pcp hrv-protectli"
+alias zo="ocv hrv-intel6 hrv-intel5 hrv-zotac4 hrv-zotac3 hrv-zotac2;pcp hrv-zotac1"
 alias zk="ccp hrv-zotac3"
 
 alias gp='cd ~/eth2;git pull;cd'

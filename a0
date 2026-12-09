@@ -64,13 +64,12 @@ function sit { ! [[ $1 =~ ^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]
 function sht { [[ ${1:-$cuip} = 192.168.[78].* ]]; }
 function snt { [[ $1 = hrv* ]]; }
 function smt { sht "$1" || snt "$1"; }
-function snu { local s=$1;[[ "$s" = "192.168.8.25" || "$s" = hrv-zotac1* || "$s" = hrv-protectli* ]] && s="admin@$s";printf %s "$s"; }
+function snu { local s=$1;[[ "$s" = "192.168.8.25" || "$s" = "192.168.7.25" || "$s" = hrv-zotac1* || "$s" = hrv-protectli* ]] && s="admin@$s";printf %s "$s"; }
 function sin {
   local s=$1
   case $1 in
   hrv-protectli*) s=192.168.8.25 ;;
-  hrv-z1-iot*) s=192.168.7.25 ;;
-  hrv-zotac1*) s=192.168.8.25 ;;
+  hrv-zotac1*) s=192.168.7.25 ;;
   hrv-zotac2*) s=192.168.7.28 ;;
   hrv-zotac3*) s=192.168.8.31 ;;
   hrv-zotac4*) s=192.168.8.34 ;;
@@ -96,7 +95,7 @@ function snd {
 function si6 {
   case $1 in
   hrv-protectli*) printf %s $pfpd:6662:66ff:fe22:9688 ;;
-  hrv-zotac1*) printf %s $pfpd:6662:66ff:fe22:9688 ;;
+  hrv-zotac1*) printf %s ${pfpd:0:-1}1:6662:66ff:fe22:968a;;
   hrv-zotac2*) printf %s ${pfpd:0:-1}1::1002 ;;
   hrv-zotac3*) printf %s $pfpd::1003 ;;
   hrv-zotac4*) printf %s $pfpd::1004 ;;
@@ -108,7 +107,7 @@ function si6 {
 function sl6 {
   case $1 in
   hrv-protectli*) printf %s fe80::6662:66ff:fe22:9688 ;;
-  hrv-zotac1*) printf %s fe80::6662:66ff:fe22:9688 ;;
+  hrv-zotac1*) printf %s fe80::6662:66ff:fe22:968a ;;
   hrv-zotac2*) printf %s fe80::201:2eff:fea0:e06f ;;
   hrv-zotac3*) printf %s fe80::201:2eff:fea0:88ea ;;
   hrv-zotac4*) printf %s fe80::201:2eff:fea4:f04c ;;
@@ -129,6 +128,7 @@ function spn {
   hrv-intel5*) n=2025 ;;
   hrv-intel6*) n=2026 ;;
   192.168.8.25) n=2021 ;;
+  192.168.7.25) n=2021 ;;
   192.168.7.28) n=2022 ;;
   192.168.8.31) n=2023 ;;
   192.168.8.34) n=2024 ;;
