@@ -102,12 +102,12 @@ ipz() { echo -e "ip{465pdcrngsawk}
 \t\t\tcanonical (5)6 prefix from [igc{1,3}|<IPv6 address>]
 \t\t\t(p)refix Delegation from ifconfig [igc{1,3}]
 \t\t\tPrefix (d)elegation from logs
-\t\t\tipg{0,1,2,3} (c)onfiguration
+\t\t\tigc{0,1,2,3} (c)onfiguration
 \t\t\t(r)outing tables
 \t\t\tIPv6 (n)eighbor discovery
 \t\t\t(g)ateways & IPs Validation
 \t\t\tInterface igc{0,1} current media (s)peed
-\t\t\t(a)ll ipg{0,1,2,3} configuration & routing tables
+\t\t\t(a)ll igc{0,1,2,3} configuration & routing tables
 \t\t\t(w)orking IPv4 currently on igc0
 \t\t\t(k)ill WAN-transit IPv4 states on igc[13]"
 }
