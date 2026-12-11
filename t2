@@ -62,6 +62,7 @@ cc1 $p51 "$e28"                ;cmw $p51 644 root                               
 if [[ $cunm = $cun1 || $cunm = $cun2 || $cunm = $cuvc ]];then
   cc1 $p83 "$e81";cmw $p83 644 root                                                                                                                           # needrestart
   cc2 $p85 "$s86";cmw $p85 644 root                                                                                                                           # ethereum sysctl tweaks
+  [[ $cunm != $cuvc ]] && { sex rm -f $p86;cc2 $p86 "$s87";cmw $p86 644 root; }                                                                               # ethereum Intel i226-V (igc) Link Tuning (Matching pfSense Config)
 fi
 sht && cc4 $p82 "$e87";cmw $p82 644 root                                                                                                                      # ipv6 privacy extension
 cc1 $p24 "$e04";cc2 $p24 "$s39";cmw $p24 755 root                                                                                                             # header add my motd

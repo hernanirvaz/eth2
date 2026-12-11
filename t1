@@ -111,6 +111,7 @@ p82='/etc/sysctl.d/99-ipv6-privacy.conf'
 p83='/etc/needrestart/needrestart.conf'
 p84='/proc/mdstat'
 p85='/etc/sysctl.d/99-ethereum-udp.conf'
+p86='/etc/systemd/network/10-ethereum-igc.link'
 
 g00='(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) +'
 g01='[0-9]{1,2} +'
@@ -630,6 +631,20 @@ s86="${s86}net.core.wmem_default = 4194304\n"               # Prevents Discv5 di
 s86="${s86}net.ipv4.udp_rmem_min = 16384\n"                 # Ensure minimum UDP socket memory allocation under pressure is adequate
 s86="${s86}net.ipv4.udp_wmem_min = 16384\n"                 # Ensure minimum UDP socket memory allocation under pressure is adequate
 s86="${s86}net.ipv4.tcp_ecn = 1\n"                          # Enable ECN (Explicit Congestion Notification) for TCP connections to reduce packet loss and improve throughput
+s87=''
+s87="${s87}[Match]\n"
+s87="${s87}Driver=igc\n"
+s87="${s87}\n[Link]\n"
+s87="${s87}NamePolicy=keep kernel database onboard slot path\n"
+s87="${s87}AlternativeNamesPolicy=database onboard slot path mac\n"
+s87="${s87}MACAddressPolicy=persistent\n"
+s87="${s87}AutoNegotiationFlowControl=no\n"
+s87="${s87}RxBufferSize=2048\n"
+s87="${s87}TxBufferSize=2048\n"
+s87="${s87}RxFlowControl=no\n"
+s87="${s87}TxFlowControl=no\n"
+s87="${s87}\n[EnergyEfficientEthernet]\n"
+s87="${s87}Enable=no\n"
 
 e00='s%^ *([A-Z])%* \1%;s%^ *([a-z1-9])%  * \1%'
 e01='s%^ *ENABLED=.*$%ENABLED=0%i'
@@ -678,7 +693,8 @@ e24="$e24;s%rpc-username\":[^,]+,%rpc-username\": \"\",%"
 e24="$e24;s%rpc-password\":[^,]+,%rpc-password\": \"\",%"
 e25='s%Type=.*$%Type=simple%'
 e26='s%(Current DNS)[^:]+:%* \1:%ip'
-e28='quiet pcie_aspm=off pcie_port_pm=off';sdt && e28="$e28 nvme_core.default_ps_max_latency_us=0 intel_idle.max_cstate=1" # Prevents nvme drives & CPU enter sleep states
+e28='quiet pcie_aspm=off pcie_port_pm=off';sdt && e28="$e28 nvme_core.default_ps_max_latency_us=0"                         # Prevents nvme drives & AMD CPU enter sleep states (MS-A2 Ryzen 9 9955HX)
+e28='quiet pcie_aspm=off pcie_port_pm=off';sdt && e28="$e28 nvme_core.default_ps_max_latency_us=0 intel_idle.max_cstate=1" # Prevents nvme drives & Intel CPU enter sleep states
 e27="s%GRUB_CMDLINE_LINUX_DEFAULT *= *\"(.+)\"%GRUB_CMDLINE_LINUX_DEFAULT=\"\1 $e28\"%;s%GRUB_CMDLINE_LINUX_DEFAULT *= *\"\"%GRUB_CMDLINE_LINUX_DEFAULT=\"$e28\"%"
 e28="s%APT::Periodic::Update-Package-Lists.*$%APT::Periodic::Update-Package-Lists \"1\";%i"
 e28="${e28};s%APT::Periodic::Unattended-Upgrade.*$%APT::Periodic::Unattended-Upgrade \""
