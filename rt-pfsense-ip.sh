@@ -12,7 +12,7 @@ lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $
 LOG="$DNL $(lgl /var/log/dhcpd.log)"
 SYL="$DNL $(lgl /var/log/system.log)"
 F56='
-function n56(s, r,   _, n, z, i, h) {
+function n56(s, r, _, n, z, i, h) {
     gsub(/^[ \t]+|[ \t]+$/, "", s)
     if (s !~ /:/) return ""
     sub(/\/.*/,"",s); sub(/%.*$/,"",s)
@@ -26,6 +26,17 @@ function n56(s, r,   _, n, z, i, h) {
     if (r == "5..8") return h[5]":"h[6]":"h[7]":"h[8]
     return h[1]":"h[2]":"h[3]":"h[4]
 }'
+AWL='
+/dhcp6c.*(create|update) +a +prefix +/ {
+    sub(/.*(create|update) +a +prefix +/, "")
+    p56 = n56($1, "56")
+    if (p56 != "") {
+        if ($0 ~ /vltime=0+([^0-9]|$)/) { if (p56 == cur) cur = "" }
+        else if (p56 != "0:0:0:0")      { cur = p56 }
+    }
+}
+END { print cur }'
+AWI='NF{ s = n56($0, r); if (s != "") print s }'
 P56='
 function h2d(s, i, d, v) {
     v = 0
@@ -57,7 +68,7 @@ BEGIN {
     }
 }'
 
-n6p() { awk -v r="${1:-1..4}" "$F56 "'NF{ s = n56($0, r); if (s != "") print s }' 2>$DNL; }
+n6p() { awk -v r="${1:-1..4}" "$F56 $AWI" 2>$DNL; }
 ifo() { ifconfig $1 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^i/* i/' 2>$DNL; }
 nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%' 2>$DNL; }
 i4c() { ifconfig $WAN inet 2>$DNL | awk '/inet +/ && $2 != "0.0.0.0" {print $2;exit}' 2>$DNL; }
@@ -67,17 +78,7 @@ i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '/inet6 +fe80/ {print $2;exit}'
 i6l() {
     local c p t
     [ -f "$PD6" ] && read -r c < "$PD6" 2>$DNL
-    p=$(awk -v cur="$c" "$F56 "'
-    /dhcp6c.*(create|update) +a +prefix +/ {
-        sub(/.*(create|update) +a +prefix +/, "")
-        p56 = n56($1, "56")
-        if (p56 != "") {
-            if ($0 ~ /vltime=0+([^0-9]|$)/) { if (p56 == cur) cur = "" }
-            else if (p56 != "0:0:0:0")      { cur = p56 }
-        }
-    }
-    END { print cur }
-    ' $LOG 2>$DNL)
+    p=$(awk -v cur="$c" "$F56 $AWL" $LOG 2>$DNL)
     if [ "$p" != "$c" ]; then
         if [ -n "$p" ]; then t="${PD6}.$$"; printf '%s\n' "$p" > "$t" 2>$DNL && mv -f "$t" "$PD6" 2>$DNL
         else rm -f "$PD6" 2>$DNL
@@ -155,7 +156,7 @@ ipz() { echo -e "ip{465pdcrngsawk}
 \t\t\tInterface igc{0,1} current media (s)peed
 \t\t\t(a)ll igc{0,1,2,3} configuration & routing tables
 \t\t\t(w)orking IPv4 currently on igc0
-\t\t\t(k)ill WAN-transit IPv4 states on igc[13] [4|6|46]"
+\t\t\t(k)ill WAN-transit IPv4 states on igc[13] [4|6|46] (FOR INTERNAL USE ONLY)"
 }
 
 p=${1:-nada}
