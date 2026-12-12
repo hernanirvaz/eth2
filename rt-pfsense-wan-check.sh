@@ -49,6 +49,7 @@ ks6() {
         pfctl -i "$WAN" -k "$l::/56" > $DNL 2>&1
         pfctl -i "$WAN" -k ::/0 -k "$l::/56" > $DNL 2>&1
     fi
+    /root/rt-pfsense-ip.sh ipk 6
 }
 r6o() { killall -15 dhcp6c > $DNL 2>&1;kd6 15;qd6 && killall -9 dhcp6c > $DNL 2>&1;rm -f /var/run/dhcp6c*.pid > $DNL 2>&1;ks6;sd6; }
 dtn() {
@@ -66,7 +67,7 @@ dtn() {
         pfctl -i "$WAN"              -k "$IP4" > $DNL 2>&1
         pfctl -i "$WAN" -k 0.0.0.0/0 -k "$IP4" > $DNL 2>&1
     fi
-    ks6;/root/rt-pfsense-ip.sh ipk
+    ks6;/root/rt-pfsense-ip.sh ipk 4
     pfSctl -c "interface reload wan" > $DNL 2>&1
     w=0;while ! qd4 && [ ! -s "$p" ] && [ "$w" -lt 10 ];do sleep 1;w=$((w + 1));done
     w=0;while   qd4 && [ ! -s "$p" ] && [ "$w" -lt 65 ];do sleep 1;w=$((w + 1));done

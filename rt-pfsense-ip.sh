@@ -26,6 +26,37 @@ function n56(s, r,   _, n, z, i, h) {
     if (r == "5..8") return h[5]":"h[6]":"h[7]":"h[8]
     return h[1]":"h[2]":"h[3]":"h[4]
 }'
+P56='
+function h2d(s, i, d, v) {
+    v = 0
+    for (i = 1; i <= length(s); i++) {
+        d = index("0123456789abcdef", substr(tolower(s), i, 1)) - 1
+        if (d < 0) return -1
+        v = v * 16 + d
+    }
+    return v
+}
+BEGIN {
+    if (split(p, a, ":") != 4) exit
+    for (i = 1; i <= 4; i++) { v[i] = h2d(a[i]); if (v[i] < 0) exit }
+    if (int(v[1] / 8192) != 1) exit
+    v[4] = int(v[4] / 256) * 256
+    for (k = 4; k <= 56; k++) {
+        j = int((k - 1) / 16) + 1
+        b = (k - 1) % 16
+        m = 2 ^ (15 - b)
+        q = int(v[j] / m)
+        w = ((q % 2) ? q - 1 : q + 1) * m
+        o[1] = (j > 1 ? v[1] : w)
+        o[2] = (j > 2 ? v[2] : (j == 2 ? w : 0))
+        o[3] = (j > 3 ? v[3] : (j == 3 ? w : 0))
+        o[4] = (j == 4 ? w : 0)
+        s = sprintf("%x:%x:%x:%x", o[1], o[2], o[3], o[4])
+        sub(/(:0)+$/, "", s)
+        printf "%s::/%d\n", s, k
+    }
+}'
+
 n6p() { awk -v r="${1:-1..4}" "$F56 "'NF{ s = n56($0, r); if (s != "") print s }' 2>$DNL; }
 ifo() { ifconfig $1 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^i/* i/' 2>$DNL; }
 nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%' 2>$DNL; }
@@ -82,18 +113,33 @@ ipg() {
     if [ -n "$a" ] && [ "$a" = "$c" ] && [ -n "$b" ] && [ "$b" = "$d" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
 }
 ksw() {
-    local c n
-    for c in 0.0.0.0/2 64.0.0.0/3 96.0.0.0/4 112.0.0.0/5 120.0.0.0/6 \
-             124.0.0.0/7 126.0.0.0/8 128.0.0.0/2 192.0.0.0/9 192.128.0.0/11 \
-             192.160.0.0/13 192.169.0.0/16 192.170.0.0/15 192.172.0.0/14 \
-             192.176.0.0/12 192.192.0.0/10 193.0.0.0/8 194.0.0.0/7 \
-             196.0.0.0/6 200.0.0.0/5 208.0.0.0/4 224.0.0.0/3; do
-        for n in "igc1 192.168.8.0/24" "igc3 192.168.7.0/24"; do
-            set -- $n
-            pfctl -i "$1" -k "$2" -k "$c" > $DNL 2>&1
-            pfctl -i "$1" -k "$c" -k "$2" > $DNL 2>&1
+    local m c n i a b p l
+    m="${1:-4}"
+    case "$m" in *4*)
+        for c in 0.0.0.0/2 64.0.0.0/3 96.0.0.0/4 112.0.0.0/5 120.0.0.0/6 \
+                 124.0.0.0/7 126.0.0.0/8 128.0.0.0/2 192.0.0.0/9 192.128.0.0/11 \
+                 192.160.0.0/13 192.169.0.0/16 192.170.0.0/15 192.172.0.0/14 \
+                 192.176.0.0/12 192.192.0.0/10 193.0.0.0/8 194.0.0.0/7 \
+                 196.0.0.0/6 200.0.0.0/5 208.0.0.0/4 224.0.0.0/3; do
+            for n in "igc1 192.168.8.0/24" "igc3 192.168.7.0/24"; do
+                set -- $n
+                pfctl -i "$1" -k "$2" -k "$c" > $DNL 2>&1
+                pfctl -i "$1" -k "$c" -k "$2" > $DNL 2>&1
+            done
         done
-    done
+    ;; esac
+    case "$m" in *6*)
+        p=''; l=''
+        for i in igc1 igc3; do
+            a=$(i6p "$i"); [ -n "$a" ] || continue
+            b=$(ip5 "$a"); [ -n "$b" ] || continue
+            [ "$b" != "$p" ] && { l=$(awk -v p="$b" "$P56" 2>$DNL); p="$b"; }
+            for c in $l; do
+                pfctl -i "$i" -k "${a}::/64" -k "$c" > $DNL 2>&1
+                pfctl -i "$i" -k "$c" -k "${a}::/64" > $DNL 2>&1
+            done
+        done
+    ;; esac
 }
 ipi() { ifo igc0;ifo igc1;ifo igc2;ifo igc3; }
 ifs() { local i r e v s;e='s%^.+ media: Ethernet autoselect';for i;do r=$(ifconfig "$i" 2>$DNL | tr -s '\n\t' ' ');v=$(echo "$r" | sed -En "$e \(([^)]+)\) status: .+nd6 o.+$%\1%p");s=$(echo "$r" | sed -En "$e.* status: (.+) nd6 o.+$%\1%p");echo -e "PFS $i $s\t\t$v";done; }
@@ -109,7 +155,7 @@ ipz() { echo -e "ip{465pdcrngsawk}
 \t\t\tInterface igc{0,1} current media (s)peed
 \t\t\t(a)ll igc{0,1,2,3} configuration & routing tables
 \t\t\t(w)orking IPv4 currently on igc0
-\t\t\t(k)ill WAN-transit IPv4 states on igc[13]"
+\t\t\t(k)ill WAN-transit IPv4 states on igc[13] [4|6|46]"
 }
 
 p=${1:-nada}
@@ -125,7 +171,7 @@ elif [ "$p" = ipg ];then ipg
 elif [ "$p" = ips ];then ifs igc0 igc1
 elif [ "$p" = ipa ];then ipi;nst
 elif [ "$p" = ipw ];then i4c
-elif [ "$p" = ipk ];then ksw
+elif [ "$p" = ipk ];then ksw "$2"
 elif [ "$p" = ipz ];then ipz
 else echo -e "Usage: rt-pfsense-ip.sh $(ipz)"
 fi

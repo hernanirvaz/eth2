@@ -47,7 +47,7 @@ w4k() {
     if [ "$c" != "$o" ]; then
         pfctl -i "$WAN"              -k "$o" > $DNL 2>&1
         pfctl -i "$WAN" -k 0.0.0.0/0 -k "$o" > $DNL 2>&1
-        /root/rt-pfsense-ip.sh ipk;i4f $c
+        /root/rt-pfsense-ip.sh ipk 4;i4f $c
         lgm "[WARN] WAN IPv4 changed ($o -> $c); purged orphaned IPv4 WAN states."
     fi
 }
