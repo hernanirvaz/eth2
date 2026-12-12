@@ -125,9 +125,11 @@ EOF
   alias ce='cns ceth;tail -n10 cns.log'
 elif [[ $cunm = hrv-zotac3 || $cunm = hrv-zotac4 ]];then
   alias aa='t6 ch'
+  alias ck="grep -owE 'avx512(f|bw|cd|dq|vl|vbmi)|gfni|vpclmulqdq' /proc/cpuinfo | sort -u | wc -l"
 elif [[ $cunm = hrv-intel5 || $cunm = hrv-intel6 ]] || ! sht;then
   alias aa='t6 ah'
   alias pn='t6 el .|grep -i pruning|grep -Ev "reorg|memory"|tail -n5;echo netfs $(efs);echo netcf $(sed -En "s%.+fullpruningthresholdmb +([0-9]+).*%\1%p" /etc/systemd/system/eth-nethermind.service)'
+  alias ck="grep -owE 'avx512(f|bw|cd|dq|vl|vbmi)|gfni|vpclmulqdq' /proc/cpuinfo | sort -u | wc -l"
 fi
 
 alias mr='echo meo@192.168.1.254:$V ;telnet 192.168.1.254'
