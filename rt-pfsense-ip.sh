@@ -11,64 +11,12 @@ PD6="/root/rt-pfsense-pd.$WAN"
 lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' 2>$DNL | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
 LOG="$DNL $(lgl /var/log/dhcpd.log)"
 SYL="$DNL $(lgl /var/log/system.log)"
-F56='
-function n56(s, r, _, n, z, i, h) {
-    gsub(/^[ \t]+|[ \t]+$/, "", s)
-    if (s !~ /:/) return ""
-    sub(/\/.*/,"",s); sub(/%.*$/,"",s)
-    if (s ~ /^::/) s = "0" s
-    if (s ~ /::$/) s = s "0"
-    n = split(s, _, ":")
-    if (index(s, "::")) { z = ":"; for (i = n; i <= 8; i++) z = z "0:"; sub(/::/, z, s) }
-    split(s, h, ":")
-    for (i = 1; i <= 8; i++) { sub(/^0+/, "", h[i]); if (h[i] == "") h[i] = "0"; h[i] = tolower(h[i]) }
-    if (r == "56") { while (length(h[4]) < 4) h[4] = "0" h[4]; h[4] = substr(h[4], 1, 2) "00"; sub(/^0+/, "", h[4]); if (h[4] == "") h[4] = "0" }
-    if (r == "5..8") return h[5]":"h[6]":"h[7]":"h[8]
-    return h[1]":"h[2]":"h[3]":"h[4]
-}'
-AWL='
-/dhcp6c.*(create|update) +a +prefix +/ {
-    sub(/.*(create|update) +a +prefix +/, "")
-    p56 = n56($1, "56")
-    if (p56 != "") {
-        if ($0 ~ /vltime=0+([^0-9]|$)/) { if (p56 == cur) cur = "" }
-        else if (p56 != "0:0:0:0")      { cur = p56 }
-    }
-}
-END { print cur }'
-AWI='NF{ s = n56($0, r); if (s != "") print s }'
-P56='
-function h2d(s, i, d, v) {
-    v = 0
-    for (i = 1; i <= length(s); i++) {
-        d = index("0123456789abcdef", substr(tolower(s), i, 1)) - 1
-        if (d < 0) return -1
-        v = v * 16 + d
-    }
-    return v
-}
-BEGIN {
-    if (split(p, a, ":") != 4) exit
-    for (i = 1; i <= 4; i++) { v[i] = h2d(a[i]); if (v[i] < 0) exit }
-    if (int(v[1] / 8192) != 1) exit
-    v[4] = int(v[4] / 256) * 256
-    for (k = 4; k <= 56; k++) {
-        j = int((k - 1) / 16) + 1
-        b = (k - 1) % 16
-        m = 2 ^ (15 - b)
-        q = int(v[j] / m)
-        w = ((q % 2) ? q - 1 : q + 1) * m
-        o[1] = (j > 1 ? v[1] : w)
-        o[2] = (j > 2 ? v[2] : (j == 2 ? w : 0))
-        o[3] = (j > 3 ? v[3] : (j == 3 ? w : 0))
-        o[4] = (j == 4 ? w : 0)
-        s = sprintf("%x:%x:%x:%x", o[1], o[2], o[3], o[4])
-        sub(/(:0)+$/, "", s)
-        printf "%s::/%d\n", s, k
-    }
-}'
+F56='func n56(s,r,i,h){if(s!~/:/)return"";gsub(/^[ \t]+|[ \t]+$/,"",s);sub("[/%].*","",s);s=tolower(s);for(i=gsub(/:/,":",s);i++<8;)sub(/::/,":0::",s);sub(/::/,":",s);split(s,h,":");for(i=8;i;sub(/^$/,0,h[i--]))sub(/^0+/,"",h[i]);if(r=="56")h[4]=(i=length(h[4]))<3?0:substr(h[4],1,i>3?2:1)"00";i=r=="5..8"?5:1;return h[i]":"h[i+1]":"h[i+2]":"h[i+3]}'
+AWL='/dhcp6c.*(cre|upd)ate +a +prefix +/{sub(/.*(cre|upd)ate +a +prefix +/,"");if(p=n56($1,56))c=/vltime=0+([^0-9]|$)/?p==c?"":c:p!="0:0:0:0"?p:c}END{print c}'
+AWI='s=n56($0,r){print s}'
+P56='BEGIN{p=tolower(p);for(i=1;c=substr(p,++j,1);d>1?v[i]=v[i]*16+d-2:i++)if(!(d=index(":0123456789abcdef",c)))exit;if(i!=4||int(v[1]/8192)!=1)exit;for(k=4;k<57;o[j]=v[j]){j=int((k+15)/16);m=2^(16*j-k);q=int(v[j]/m);o[j]=(q-q%2*2+1)*m;s=sprintf("%x:%x:%x:%x",o[1],o[2],o[3],o[4]);sub(/(:0)+$/,"",s);print s"::/"k++}}'
 
-n6p() { awk -v r="${1:-1..4}" "$F56 $AWI" 2>$DNL; }
+n6p() { awk -v r="${1:-1..4}" "$F56$AWI" 2>$DNL; }
 ifo() { ifconfig $1 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^i/* i/' 2>$DNL; }
 nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%' 2>$DNL; }
 i4c() { ifconfig $WAN inet 2>$DNL | awk '/inet +/ && $2 != "0.0.0.0" {print $2;exit}' 2>$DNL; }
@@ -78,7 +26,7 @@ i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '/inet6 +fe80/ {print $2;exit}'
 i6l() {
     local c p t
     [ -f "$PD6" ] && read -r c < "$PD6" 2>$DNL
-    p=$(awk -v cur="$c" "$F56 $AWL" $LOG 2>$DNL)
+    p=$(awk -v c="$c" "$F56$AWL" $LOG 2>$DNL)
     if [ "$p" != "$c" ]; then
         if [ -n "$p" ]; then t="${PD6}.$$"; printf '%s\n' "$p" > "$t" 2>$DNL && mv -f "$t" "$PD6" 2>$DNL
         else rm -f "$PD6" 2>$DNL
