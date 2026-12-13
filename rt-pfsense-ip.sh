@@ -15,14 +15,15 @@ F56='func n56(s,r,i,h){if(s!~/:/)return"";gsub(/^[ \t]+|[ \t]+$/,"",s);sub("[/%]
 AWL='/dhcp6c.*(cre|upd)ate +a +prefix +/{sub(/.*(cre|upd)ate +a +prefix +/,"");if(p=n56($1,56))c=/vltime=0+([^0-9]|$)/?p==c?"":c:p!="0:0:0:0"?p:c}END{print c}'
 AWI='s=n56($0,r){print s}'
 P56='BEGIN{p=tolower(p);for(i=1;c=substr(p,++j,1);d>1?v[i]=v[i]*16+d-2:i++)if(!(d=index(":0123456789abcdef",c)))exit;if(i!=4||int(v[1]/8192)!=1)exit;for(k=4;k<57;o[j]=v[j]){j=int((k+15)/16);m=2^(16*j-k);q=int(v[j]/m);o[j]=(q-q%2*2+1)*m;s=sprintf("%x:%x:%x:%x",o[1],o[2],o[3],o[4]);sub(/(:0)+$/,"",s);print s"::/"k++}}'
+I4L='BEGIN{for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if(match($0,/bound +to +[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/))i=substr($0,RSTART,RLENGTH);close(f);if(i!=""){sub(/.* /,"",i);break}}if(i==""){while((getline<l)>0)if($1=="fixed-address")i=$2;close(l);sub(/;.*/,"",i)}if(i=="")i=w;print i;exit}'
 
 n6p() { awk -v r="${1:-1..4}" "$F56$AWI" 2>$DNL; }
 ifo() { ifconfig $1 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^i/* i/' 2>$DNL; }
 nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%' 2>$DNL; }
-i4c() { ifconfig $WAN inet 2>$DNL | awk '/inet +/ && $2 != "0.0.0.0" {print $2;exit}' 2>$DNL; }
-i4l() { local i;i=$(grep -hiE 'bound +to' $LOG 2>$DNL | tail -1 | awk '{print $8}' 2>$DNL);[ -z "$i" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && i=$(awk '/fixed-address +/ {sub(/;/,"",$2);i=$2} END{print i}' "/var/db/dhclient.leases.$WAN" 2>$DNL);[ -z "$i" ] && i=$WIP;echo $i; }
-i6c() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '/inet6 +/ && $2 !~ /^fe80:/ {print $2;exit}' 2>$DNL; }
-i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '/inet6 +fe80/ {print $2;exit}' 2>$DNL | n6p 5..8; }
+i4c() { ifconfig $WAN inet 2>$DNL | awk '$1=="inet"&&$2!="0.0.0.0"{print$2;exit}' 2>$DNL; }
+i4l() { awk -v l="/var/db/dhclient.leases.$WAN" -v w="$WIP" "$I4L" $LOG 2>$DNL; }
+i6c() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '$1=="inet6"&&$2!~/^fe80:/{print$2;exit}' 2>$DNL; }
+i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk '$1=="inet6"&&$2~/^fe80:/{print$2;exit}'  2>$DNL | n6p 5..8; }
 i6l() {
     local c p t
     [ -f "$PD6" ] && read -r c < "$PD6" 2>$DNL
@@ -45,12 +46,12 @@ ipg() {
     f='\033[1;5;31m'
     g='\033[0m'
     n=$(netstat -rn 2>$DNL)
-    a=$(echo "$n" | awk -v w="$WAN" '$1 ~ /^(default|0\.0\.0\.0(\/0)?)$/ && $NF == w {print $2;exit}' 2>$DNL)
-    b=$(echo "$n" | awk -v w="$WAN" '$1 ~ /^(default|::\/0)$/ && $NF == w {sub("%" w "$","",$2);print $2;exit}' 2>$DNL) 
+    a=$(echo "$n" | awk -v w="$WAN" '$1~/^(default|0\.0\.0\.0(\/0)?)$/&&$3~/G/&&$2!~/:/&&$(NF-($NF~/^[0-9]+$/))==w{print$2;exit}'      2>$DNL)
+    b=$(echo "$n" | awk -v w="$WAN" '$1~/^(default|::\/0)$/&&$3~/G/&&$2~/:/&&$(NF-($NF~/^[0-9]+$/))==w{sub(/%.*/,"",$2);print$2;exit}' 2>$DNL) 
     c=$(grep -hiE "New +Routers +\($WAN\):" $LOG 2>$DNL | tail -1 | awk '{print $NF}' 2>$DNL)
-    [ -z "$c" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && c=$(awk '/option routers +/ {sub(/;/,"",$3);i=$3} END{print i}' "/var/db/dhclient.leases.$WAN" 2>$DNL)
+    [ -z "$c" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && c=$(awk '$1=="lease"{i=""}$1=="option"&&$2=="routers"{i=$3}END{sub(/[,;].*/,"",i);if(i)print i}' "/var/db/dhclient.leases.$WAN" 2>$DNL)
     d=$(sed -En "s%.*Received RA specifying route ([^[:space:]]+) for interface .*\($WAN\).*%\1%p" $SYL 2>$DNL | tail -1);d=${d%%\%*}
-    [ -z "$d" ] && d=$(ndp -r 2>$DNL | awk -v w="$WAN" '$0 ~ "if=" w {sub("%" w "$","",$1);print $1;exit}' 2>$DNL)
+    [ -z "$d" ] && d=$(ndp -r 2>$DNL | awk -v w="$WAN" '$2=="if="w","{sub(/%.*/,"",$1);print$1;exit}' 2>$DNL)
     [ -z "$d" ] && [ -f "/tmp/${WAN}_routerv6" ] && read -r d < "/tmp/${WAN}_routerv6" 2>$DNL && d=${d%%\%*}
     printf 'Gateways netstat\tIPv4:\t%s\tIPv6:\t%s\nGateways logs/ndp\tLGv4:\t%s\tLGv6:\t%s ' "$a" "$b" "$c" "$d"
     if [ -n "$a" ] && [ "$a" = "$c" ] && [ -n "$b" ] && [ "$b" = "$d" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
