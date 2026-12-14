@@ -94,7 +94,7 @@ ksw() {
 ipi() { ifo igc0;ifo igc1;ifo igc2;ifo igc3; }
 ifs() { local i r e v s;e='s%^.+ media: Ethernet autoselect';for i;do r=$(ifconfig "$i" 2>$DNL | tr -s '\n\t' ' ');v=$(echo "$r" | sed -En "$e \(([^)]+)\) status: .+nd6 o.+$%\1%p");s=$(echo "$r" | sed -En "$e.* status: (.+) nd6 o.+$%\1%p");echo -e "PFS $i $s\t\t$v";done; }
 ipz() { echo -e "ip{465pdcrngsawk}
-\t\t\tshow LAN IP(4)/IP(6)
+\t\t\tshow WAN IP(4) and LAN IP(6)
 \t\t\tcanonical (5)6 prefix from [igc{1,3}|<IPv6 address>]
 \t\t\t(p)refix Delegation from ifconfig [igc{1,3}]
 \t\t\tPrefix (d)elegation from logs
@@ -105,7 +105,7 @@ ipz() { echo -e "ip{465pdcrngsawk}
 \t\t\tInterface igc{0,1} current media (s)peed
 \t\t\t(a)ll igc{0,1,2,3} configuration & routing tables
 \t\t\t(w)orking IPv4 currently on igc0
-\t\t\t(k)ill WAN-transit IPv4 states on igc[13] [4|6|46] (FOR INTERNAL USE ONLY)"
+\t\t\t(k)ill WAN-transit IPv4/IPv6 states on igc[13] [4|6|46] (FOR INTERNAL USE ONLY)"
 }
 
 p=${1:-nada}
