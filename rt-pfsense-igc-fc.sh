@@ -41,7 +41,7 @@ fi
 
 if [ -z "$IFL" ]; then export IFL=1;exec lockf -s -k -t 30 "$LCK" "$0" "$@";fi
 BOOT=0;NOWAIT=0
-case "$1" in -b) BOOT=1;shift;; -n) NOWAIT=1;shift;; esac
+while case "$1" in -b) BOOT=1;; -n) NOWAIT=1;; *) false;; esac; do shift; done
 [ "$#" -gt 0 ] && PTS="$*" || PTS="0 1 2 3"
 
 e=0

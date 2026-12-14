@@ -15,7 +15,7 @@ NEW="$OLD,$NET"
 sss() { pfSsh.php playback svc restart sshd > $DNL 2>&1; }
 
 grep -qE "KexAlgorithms.*($NET|mlkem768x25519-sha256)" "$SRC" && exit 0
-ssh -Q kex 2>$DNL | grep -qx "$NET" || exit 1;grep -q "$OLD" "$SRC" || exit 0
-cp -f "$SRC" "$BKP" || exit 1;sed -i '' "s/${OLD}/${NEW}/" "$SRC"
-if grep -q "$NET" "$SRC" && sss && sshd -t > $DNL 2>&1;then exit 0;fi
-cp -f "$BKP" "$SRC";sss;exit 1
+ssh -Q kex 2>$DNL | grep -qx "$NET" || exit 1;grep -Fq "$OLD" "$SRC" || exit 0
+cp -pf "$SRC" "$BKP" || exit 1;sed -i '' "/KexAlgorithms/s/${OLD}/${NEW}/" "$SRC"
+if grep -Fq "$NET" "$SRC" && php -l "$SRC" > $DNL 2>&1 && sss && sshd -t > $DNL 2>&1;then exit 0;fi
+cp -pf "$BKP" "$SRC" > $DNL 2>&1;sss;exit 1

@@ -21,7 +21,7 @@ while case "$MPD" in *:0) MPD=${MPD%:0};; *) false;; esac; do :; done
 
 tlg() { [ -f "$LOG" ] && [ "$(stat -f %z "$LOG" 2>$DNL || echo 0)" -ge 1048576 ]; }
 lgm() { tlg && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
-far() { printf '%s\n' "$ARP" | grep -q "^?  *($1)  *at  *$2  *on  *igc1  *permanent" || { arp -S "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv4 ARP for $3: $1 -> $2"; }; }
+far() { printf '%s\n' "$ARP" | grep -Fq "? ($1) at $2 on igc1 permanent" || { arp -S "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv4 ARP for $3: $1 -> $2"; }; }
 fnd() {
     local o k=0
     [ -n "$MPD" ] || return 0
@@ -62,6 +62,6 @@ fnd "$MPD::1004"   "00:01:2e:a4:f0:4c" "hrv-zotac4"
 far "192.168.8.31" "00:01:2e:a0:88:ea" "hrv-zotac3"
 fnd "$MPD::1003"   "00:01:2e:a0:88:ea" "hrv-zotac3"
 fmd igc0 igc1
-/root/rt-pfsense-igc-fc.sh > $DNL 2>&1 || lgm "[ERROR] Failed to enforce igc flow control off."
+/root/rt-pfsense-igc-fc.sh -n > $DNL 2>&1 || lgm "[ERROR] Failed to enforce igc flow control off."
 w4k
 exit 0

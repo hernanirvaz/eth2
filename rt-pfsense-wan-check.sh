@@ -7,16 +7,27 @@ DNL='/dev/null'
 LCK="/var/run/wan-check.lck"
 LOG="/root/wan-check.log"
 WAN="igc0"
-DN4="8.8.8.8 8.8.4.4 1.1.1.1 1.0.0.1 9.9.9.9 149.112.112.112 208.67.222.222 208.67.220.220"
-DN6="2001:4860:4860::8888 2001:4860:4860::8844 2606:4700:4700::1111 2606:4700:4700::1001 2620:fe::fe 2620:fe::9 2a13:1001::86:54:11:1 2a13:1001::86:54:11:201"
+DN4="8.8.8.8 1.1.1.1 9.9.9.9 208.67.222.222 8.8.4.4 1.0.0.1 149.112.112.112 208.67.220.220"
+DN6="2001:4860:4860::8888 2606:4700:4700::1111 2620:fe::fe 2a13:1001::86:54:11:1 2001:4860:4860::8844 2606:4700:4700::1001 2620:fe::9 2a13:1001::86:54:11:201"
 
 if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 0 "$LCK" "$0" "$@";fi
+[ -f /var/run/booting ] && [ $(($(date +%s) - $(stat -f %m /var/run/booting 2>$DNL || echo 0))) -lt 300 ] && exit 0
 tlg() { [ -f "$LOG" ] && [ "$(stat -f %z "$LOG" 2>$DNL || echo 0)" -ge 1048576 ]; }
 lgm() { tlg && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
 pig() { ping -n -c "$2" -o -W 1000 "$1" > $DNL 2>&1; }
-gr()  { set -- $1; eval "printf '%s\n' \${$(jot -r 1 1 $#)}"; }
-pi4() { pig "$(gr "$DN4")" 5 || pig "$(gr "$DN4")" 6 || pig "$(gr "$DN4")" 7 || pig "$(gr "$DN4")" 8 || pig "$(gr "$DN4")" 9 || pig "$(gr "$DN4")" 10; }
-pi6() { pig "$(gr "$DN6")" 3 || pig "$(gr "$DN6")" 5 || pig "$(gr "$DN6")" 7; }
+pn() {
+    local i='' c t
+    t=$1; shift
+    for c; do
+        set -- $t
+        [ -n "$i" ] || i=$(jot -r 1 1 $#)
+        eval "pig \"\${$i}\" \"$c\"" && return 0
+        i=$((i % $# + 1))
+    done
+    return 1
+}
+pi4() { pn "$DN4" 5 6 7 8 9 10; }
+pi6() { pn "$DN6" 3 5 7; }
 chk() { pi4 || return 2; pi6 && { sp6; return 0; }; return 1; }
 sfc() { local i;/root/rt-pfsense-igc-fc.sh 0 > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to reset flow control."             ;return $i; }
 ifu() { local i;ifconfig "$WAN" up           > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to bring $WAN up.";sfc;i=$((i + $?));return $i; }
@@ -39,23 +50,38 @@ k46() { local w=0;while q46 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 wd6() { local w=0;while qn6 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
 sp6() { /root/rt-pfsense-ip.sh ipd > $DNL 2>&1; }
 ks6() {
-    local d l o w
-    d=$(/root/rt-pfsense-ip.sh ipd)
-    l=$(/root/rt-pfsense-ip.sh ip5 igc1)
-    o=$(/root/rt-pfsense-ip.sh ip5 igc3)
-    w=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
-    for o in "$d" "$l" "$o" "$w"; do
-        [ -n "$o" ] || continue
-        pfctl -q -i "$WAN"         -k "$o::/56" > $DNL 2>&1
-        pfctl -q -i "$WAN" -k ::/0 -k "$o::/56" > $DNL 2>&1
+    local d l o w p s a b
+    if [ $# -eq 0 ]; then
+        d=$(/root/rt-pfsense-ip.sh ipd);l=$(/root/rt-pfsense-ip.sh ip5 igc1)
+        o=$(/root/rt-pfsense-ip.sh ip5 igc3);w=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
+        a='';b=''
+    else d=$1;l=$2;o=$3;w=$4;a=$5;b=$6
+    fi
+    s=' '
+    for p in "$d" "$l" "$o" "$w"; do
+        [ -n "$p" ] || continue
+        case "$s" in *" $p "*) continue ;; esac
+        s="$s$p "
+        pfctl -q -i "$WAN"         -k "$p::/56" > $DNL 2>&1
+        pfctl -q -i "$WAN" -k ::/0 -k "$p::/56" > $DNL 2>&1
     done
-    /root/rt-pfsense-ip.sh ipk 6
+    /root/rt-pfsense-ip.sh ipk 6 "$a" "$b"
 }
-r6o() { killall -USR1 dhcp6c > $DNL 2>&1;kd6 15;qd6 && killall -9 dhcp6c > $DNL 2>&1;rm -f /var/run/dhcp6c*.pid > $DNL 2>&1;ks6;sd6; }
+r6o() {
+    local d l o w a b
+    d=$(/root/rt-pfsense-ip.sh ipd);l=$(/root/rt-pfsense-ip.sh ip5 igc1)
+    o=$(/root/rt-pfsense-ip.sh ip5 igc3);w=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
+    a=$(/root/rt-pfsense-ip.sh ipp igc1);b=$(/root/rt-pfsense-ip.sh ipp igc3)
+    killall -USR1 dhcp6c > $DNL 2>&1;kd6 15;qd6 && killall -9 dhcp6c > $DNL 2>&1;rm -f /var/run/dhcp6c*.pid > $DNL 2>&1
+    ks6 "$d" "$l" "$o" "$w" "$a" "$b";sd6
+}
 dtn() {
-    local j w p i
+    local j w p i d l o u a b
     p="/var/run/dhclient.${WAN}.pid"
     i=$(/root/rt-pfsense-ip.sh ip4)
+    d=$(/root/rt-pfsense-ip.sh ipd);l=$(/root/rt-pfsense-ip.sh ip5 igc1)
+    o=$(/root/rt-pfsense-ip.sh ip5 igc3);u=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
+    a=$(/root/rt-pfsense-ip.sh ipp igc1);b=$(/root/rt-pfsense-ip.sh ipp igc3)
     killall -15 dhclient > $DNL 2>&1;killall -USR1 dhcp6c > $DNL 2>&1;k46 20;q46 && killall -9 dhclient dhcp6c > $DNL 2>&1
     rm -f "$p" /var/run/dhcp6c*.pid > $DNL 2>&1
     arp -d -i "$WAN" -a > $DNL 2>&1
@@ -67,7 +93,7 @@ dtn() {
         pfctl -q -i "$WAN"              -k "$IP4" > $DNL 2>&1
         pfctl -q -i "$WAN" -k 0.0.0.0/0 -k "$IP4" > $DNL 2>&1
     fi
-    ks6;/root/rt-pfsense-ip.sh ipk 4
+    ks6 "$d" "$l" "$o" "$u" "$a" "$b";/root/rt-pfsense-ip.sh ipk 4
     pfSctl -c "interface reload wan" > $DNL 2>&1
     w=0;while ! qd4 && [ ! -s "$p" ] && [ "$w" -lt 10 ];do sleep 1;w=$((w + 1));done
     w=0;while   qd4 && [ ! -s "$p" ] && [ "$w" -lt 65 ];do sleep 1;w=$((w + 1));done
@@ -76,7 +102,7 @@ dtn() {
     return "$j"
 }
 mer() {
-    local p k
+    local p='' k
     read -r p < /root/.meo 2>$DNL
     [ -n "$p" ] || { lgm "[ERROR] Missing /root/.meo.";return 1; }
     (
@@ -137,7 +163,7 @@ elif [ $r -eq 1 ];then
 fi
 dtn;sleep 35
 fin "daemon reset"
-if mer;then sleep 180;else sleep 30;fi
-dtn;sleep 35
-fin "GR241AG reboot"
+if mer;then sleep 180;dtn;sleep 35;fin "GR241AG reboot"
+else sleep 30;dtn;sleep 35;fin "outage retry"
+fi
 lgm "[CRITICAL] Upstream MEO FTTH outage confirmed.";exit 1
