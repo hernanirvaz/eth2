@@ -93,7 +93,7 @@ ksw() {
             set -- $n; i=$1; a=${2:-$(i6p "$i")}; k=64
             [ -n "$a" ] || { [ "$d" = - ] && d=$(i6l); a=$d; k=56; }
             [ -n "$a" ] || continue
-            b=$(ip5 "$a"); [ -n "$b" ] || continue
+            b=$(ip5 "${a}::"); [ -n "$b" ] || continue
             [ "$b" != "$p" ] && { l=$(awk -v p="$b" "$P56" 2>$DNL); p="$b"; }
             for c in $l; do
                 pfctl -q -i "$i" -k "${a}::/$k" -k "$c" > $DNL 2>&1
