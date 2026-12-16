@@ -7,6 +7,8 @@
 
 DNL='/dev/null'
 LCK="/var/run/linklayer-check.lck"
+LCW="/var/run/wan-check.lck"
+BUT="/var/run/booting"
 LOG="/root/lkl-check.log"
 WAN="igc0"
 IPF="/tmp/rt-pfsense-ip4.$WAN"
@@ -51,7 +53,7 @@ w4k() {
     fi
 }
 
-[ -s "$IPF" ] && [ -z "$MPD" ] && lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
+[ -s "$IPF" ] && [ -z "$MPD" ] && [ ! -f "$BUT" ] && { [ ! -f "$LCW" ] || lockf -s -k -t 0 "$LCW" true 2>$DNL; } && lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
 
 far "192.168.8.37" "48:21:0b:55:40:76" "hrv-intel5"
 fnd "$MPD::1005"   "48:21:0b:55:40:76" "hrv-intel5"

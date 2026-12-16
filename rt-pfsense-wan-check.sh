@@ -2,6 +2,11 @@
 # pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0-CURRENT@bf06074106cf
 # WAN interface health & recovery (igc0) - Disaster Recovery Watchdog
 # Trigger: Services Cron: */5 * * * * root /root/rt-pfsense-wan-check.sh
+# Notes:
+#   - WAN requests PD in config.xml (generating /var/etc/dhcp6c.conf), while LAN/IOT use
+#     Static IPv6 so pfSctl -c "interface reload wan" does not start dhcp6c.
+#   - /root/rt-pfsense-dhcp6c.conf overrides /var/etc/dhcp6c.conf when present (if removed,
+#     sd6() logs an warning and falls back to pfSense's generic /var/etc/dhcp6c.conf).
 
 DNL='/dev/null'
 LCK="/var/run/wan-check.lck"
@@ -32,21 +37,23 @@ chk() { pi4 || return 2; pi6 && { sp6; return 0; }; return 1; }
 sfc() { local i;/root/rt-pfsense-igc-fc.sh 0 > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to reset flow control."             ;return $i; }
 ifu() { local i;ifconfig "$WAN" up           > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to bring $WAN up.";sfc;i=$((i + $?));return $i; }
 ifd() { local i;ifconfig "$WAN" down         > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to bring $WAN down."                ;return $i; }
+c6f() { local f='/root/rt-pfsense-dhcp6c.conf' d='/var/etc/dhcp6c.conf';[ -s "$f" ] || return 1;cmp -s "$f" "$d" 2>$DNL || cp -f "$f" "$d" > $DNL 2>&1; }
 sd6() {
-    local f d
-    f='/root/rt-pfsense-dhcp6c.conf';d='/var/etc/dhcp6c.conf'
-    [ -f "$f" ] && cp "$f" "$d" > $DNL 2>&1
-    [ -r "$d" ] || { lgm "[ERROR] Missing dhcp6c config $d.";return 1; }
-    dhcp6c -d -n -c "$d" -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1
+    c6f || lgm "[WARNING] Missing /root/rt-pfsense-dhcp6c.conf."
+    if [ -r /var/etc/dhcp6c.conf ]; then
+        dhcp6c -d -n -c /var/etc/dhcp6c.conf -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1
+    else
+        lgm "[ERROR] Missing /var/etc/dhcp6c.conf."
+        return 1
+    fi
 }
 qd4() { pgrep -qx dhclient; }
 qd6() { pgrep -qx dhcp6c  ; }
 qp6() { pgrep -qF "$1"    ; }
-q46() { qd4 ||   qd6; }
 qn6() { qd4 && ! qd6; }
 t46() { qd4 &&   qd6; }
 kd6() { local w=0;while qd6 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
-k46() { local w=0;while q46 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
+kd4() { local w=0;while qd4 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 wd6() { local w=0;while qn6 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
 sp6() { /root/rt-pfsense-ip.sh ipd > $DNL 2>&1; }
 ks6() {
@@ -67,13 +74,13 @@ ks6() {
     done
     /root/rt-pfsense-ip.sh ipk 6 "$a" "$b"
 }
+k6d() { killall -USR1 dhcp6c > $DNL 2>&1;kd6 20;qd6 && killall -9 dhcp6c > $DNL 2>&1;rm -f /var/run/dhcp6c*.pid > $DNL 2>&1; }
 r6o() {
     local d l o w a b
     d=$(/root/rt-pfsense-ip.sh ipd);l=$(/root/rt-pfsense-ip.sh ip5 igc1)
     o=$(/root/rt-pfsense-ip.sh ip5 igc3);w=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
     a=$(/root/rt-pfsense-ip.sh ipp igc1);b=$(/root/rt-pfsense-ip.sh ipp igc3)
-    killall -USR1 dhcp6c > $DNL 2>&1;kd6 15;qd6 && killall -9 dhcp6c > $DNL 2>&1;rm -f /var/run/dhcp6c*.pid > $DNL 2>&1
-    ks6 "$d" "$l" "$o" "$w" "$a" "$b";sd6
+    k6d;ks6 "$d" "$l" "$o" "$w" "$a" "$b";sd6
 }
 dtn() {
     local j w p i d l o u a b
@@ -82,8 +89,7 @@ dtn() {
     d=$(/root/rt-pfsense-ip.sh ipd);l=$(/root/rt-pfsense-ip.sh ip5 igc1)
     o=$(/root/rt-pfsense-ip.sh ip5 igc3);u=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
     a=$(/root/rt-pfsense-ip.sh ipp igc1);b=$(/root/rt-pfsense-ip.sh ipp igc3)
-    killall -15 dhclient > $DNL 2>&1;killall -USR1 dhcp6c > $DNL 2>&1;k46 20;q46 && killall -9 dhclient dhcp6c > $DNL 2>&1
-    rm -f "$p" /var/run/dhcp6c*.pid > $DNL 2>&1
+    killall -15 dhclient > $DNL 2>&1;k6d;kd4 20;qd4 && killall -9 dhclient > $DNL 2>&1;rm -f "$p" > $DNL 2>&1
     arp -d -i "$WAN" -a > $DNL 2>&1
     if [ -n "$i" ]; then
         pfctl -q -i "$WAN"              -k "$i" > $DNL 2>&1
@@ -94,10 +100,10 @@ dtn() {
         pfctl -q -i "$WAN" -k 0.0.0.0/0 -k "$IP4" > $DNL 2>&1
     fi
     ks6 "$d" "$l" "$o" "$u" "$a" "$b";/root/rt-pfsense-ip.sh ipk 4
-    pfSctl -c "interface reload wan" > $DNL 2>&1
+    c6f;pfSctl -c "interface reload wan" > $DNL 2>&1
     w=0;while ! qd4 && [ ! -s "$p" ] && [ "$w" -lt 10 ];do sleep 1;w=$((w + 1));done
     w=0;while   qd4 && [ ! -s "$p" ] && [ "$w" -lt 65 ];do sleep 1;w=$((w + 1));done
-    if [ -s "$p" ] && qp6 "$p";then wd6 15;if qn6;then sd6;wd6 5;fi;fi
+    if [ -s "$p" ] && qp6 "$p";then wd6 15;if qn6;then sd6 && wd6 5;fi;fi
     if t46;then sfc;j=$?;else j=1;lgm "[ERROR] Failed to start WAN daemons (dhclient/dhcp6c) on $WAN within timeout.";fi
     return "$j"
 }
