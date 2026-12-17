@@ -21,16 +21,17 @@ MPD=$(/root/rt-pfsense-ip.sh ipp)      # 2001:8a0:fcef:ac00 (LAN /64)
 # RFC 5952 canonical before ::100x
 while case "$MPD" in *:0) MPD=${MPD%:0};; *) false;; esac; do :; done
 
+lck() { [ ! -f "$LCW" ] || lockf -s -k -t 0 "$LCW" true 2>$DNL; }
 tlg() { [ -f "$LOG" ] && [ "$(stat -f %z "$LOG" 2>$DNL || echo 0)" -ge 1048576 ]; }
 lgm() { tlg && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
-far() { printf '%s\n' "$ARP" | grep -Fq "? ($1) at $2 on igc1 permanent" || { arp -S "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv4 ARP for $3: $1 -> $2"; }; }
+far() { printf '%s\n' "$ARP" | grep -Fiq "? ($1) at $2 on igc1 permanent" || { arp -S "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv4 ARP for $3: $1 -> $2"; }; }
 fnd() {
     local o k=0
     [ -n "$MPD" ] || return 0
-    for o in $(printf '%s\n' "$NDP" | awk -v i="$1" -v m="$2" '$3=="igc1"&&$1!~/^fe80:/{if($4=="permanent"&&$1==i&&$2==m)f=1;else if(($4=="permanent"&&$2==m)||$1==i)print$1}END{if(f)print"OK"}'); do
+    for o in $(printf '%s\n' "$NDP" | awk -v i="$1" -v m="$2" 'BEGIN{m=tolower(m)}$3=="igc1"&&$1!~/^fe80:/{if($4=="permanent"&&$1==i&&tolower($2)==m)f=1;else if(($4=="permanent"&&tolower($2)==m)||$1==i)print$1}END{if(f)print"OK"}'); do
         [ "$o" = OK ] && k=1 || ndp -d "$o" > $DNL 2>&1
     done
-    [ "$k" -eq 1 ] || ndp -s "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv6 NDP for $3: $1 -> $2"
+    [ "$k" -eq 1 ] || ndp -s "$1" "$2" > $DNL 2>&1 || { ndp -d "$1" > $DNL 2>&1;ndp -s "$1" "$2" > $DNL 2>&1; } || lgm "[ERROR] Failed to set IPv6 NDP for $3: $1 -> $2"
 }
 fmd() {
     local i
@@ -38,22 +39,25 @@ fmd() {
         ifconfig "$i" 2>$DNL | awk '/status: active/{a=1}/1000baseT <full-duplex/{g=1}END{exit(a&&!g)}' || lgm "[ERROR] Interface $i is not at 1000baseT <full-duplex>"
     done
 }
-i4f() { local t;t="${IPF}.$$"; printf '%s\n' "$1" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL; }
+i4f() { local t;t="${IPF}.$$"; printf '%s\n' "$1" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL || rm -f "$t" 2>$DNL; }
 w4k() {
     local c o
+    lck || return 0
     o='';c=$(/root/rt-pfsense-ip.sh ipw)
     [ -n "$c" ] || return 0
     [ -s "$IPF" ] && read -r o < "$IPF" 2>$DNL
     [ -z "$o" ] && { i4f "$c";o=$c; }
     if [ "$c" != "$o" ]; then
-        pfctl -q -i "$WAN"              -k "$o" > $DNL 2>&1
-        pfctl -q -i "$WAN" -k 0.0.0.0/0 -k "$o" > $DNL 2>&1
+        if [ "$o" != "0.0.0.0" ]; then
+            pfctl -q              -k "$o" > $DNL 2>&1
+            pfctl -q -k 0.0.0.0/0 -k "$o" > $DNL 2>&1
+        fi
         /root/rt-pfsense-ip.sh ipk 4;i4f "$c"
         lgm "[WARN] WAN IPv4 changed ($o -> $c); purged orphaned IPv4 WAN states."
     fi
 }
 
-[ -s "$IPF" ] && [ -z "$MPD" ] && [ ! -f "$BUT" ] && { [ ! -f "$LCW" ] || lockf -s -k -t 0 "$LCW" true 2>$DNL; } && lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
+[ -s "$IPF" ] && [ -z "$MPD" ] && [ ! -f "$BUT" ] && lck && lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
 
 far "192.168.8.37" "48:21:0b:55:40:76" "hrv-intel5"
 fnd "$MPD::1005"   "48:21:0b:55:40:76" "hrv-intel5"

@@ -12,20 +12,20 @@ LOG=''; SYL=''
 lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' 2>$DNL | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
 glg() { [ -n "$LOG" ] || LOG="$DNL $(lgl /var/log/dhcpd.log)"; }
 gsy() { [ -n "$SYL" ] || SYL="$DNL $(lgl /var/log/system.log)"; }
-F56='func n56(s,r,i,h){gsub(/^[ \t]+|[ \t]+$/,"",s);sub("[/%].*","",s);s=tolower(s);if(s!~/^[0-9a-f:]+$/||split(s,h,"::")>2)return"";sub(/^::/,"0::",s);sub(/::$/,"::0",s);i=gsub(/:/,":",s);if(s!~/::/?i!=7:i>7)return"";for(;i++<8;)sub(/::/,":0::",s);sub(/::/,":",s);split(s,h,":");for(i=8;i;sub(/^$/,0,h[i--])){if(length(h[i])>4)return"";sub(/^0+/,"",h[i])}if(r=="56")h[4]=(i=length(h[4]))<3?0:substr(h[4],1,i>3?2:1)"00";if(r=="1..8")return h[1]":"h[2]":"h[3]":"h[4]":"h[5]":"h[6]":"h[7]":"h[8];i=r=="5..8"?5:1;return h[i]":"h[i+1]":"h[i+2]":"h[i+3]}'
+F56='func n56(s,r,i,h){gsub(/^[ \t]+|[ \t]+$/,"",s);sub("[/%].*","",s);s=tolower(s);if(s!~/^[0-9a-f:]+$/||s~/:::|^:[^:]|[^:]:$|^:$/||split(s,h,"::")>2)return"";sub(/^::/,"0::",s);sub(/::$/,"::0",s);i=gsub(/:/,":",s);if(s!~/::/?i!=7:i>7)return"";for(;i++<8;)sub(/::/,":0::",s);sub(/::/,":",s);split(s,h,":");for(i=8;i;sub(/^$/,0,h[i--])){if(length(h[i])>4)return"";sub(/^0+/,"",h[i])}if(r=="56")h[4]=(i=length(h[4]))<3?0:substr(h[4],1,i>3?2:1)"00";if(r=="1..8")return h[1]":"h[2]":"h[3]":"h[4]":"h[5]":"h[6]":"h[7]":"h[8];i=r=="5..8"?5:1;return h[i]":"h[i+1]":"h[i+2]":"h[i+3]}'
 PT1='(cre|upd)ate +a +prefix'
 PT2='remove +a +(site +)?prefix'
 PT3='prefix +timeout +for'
 AWL='/dhcp6c.*('"$PT1|$PT2|$PT3"') +/{k=/'"$PT2|$PT3"'|vltime=0+([^0-9]|$)/;sub(/.*('"$PT1|$PT2|$PT3"') +/,"");if(p=n56($1,56))c=k?(p==c?"":c):(p!="0:0:0:0"?p:c)}END{print c}'
-AWI='s=n56($0,r){print s}'
+AWI='(s=n56($0,r))!=""{print s}'
 P56='BEGIN{p=tolower(p);for(i=1;c=substr(p,++j,1);d>1?v[i]=v[i]*16+d-2:i++)if(!(d=index(":0123456789abcdef",c)))exit;if(i!=4||int(v[1]/8192)!=1)exit;for(k=4;k<57;o[j]=v[j]){j=int((k+15)/16);m=2^(16*j-k);q=int(v[j]/m);o[j]=(q-q%2*2+1)*m;s=sprintf("%x:%x:%x:%x",o[1],o[2],o[3],o[4]);sub(/(:0)+$/,"",s);print s"::/"k++}}'
 I4L='BEGIN{for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if(match($0,/bound +to +[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/))i=substr($0,RSTART,RLENGTH);close(f);if(i!=""){sub(/.* /,"",i);break}}if(i==""){while((getline<l)>0)if($1=="fixed-address")i=$2;close(l);sub(/;.*/,"",i)}if(i==""){if((getline i<p)>0)close(p);else i=""}if(i=="")i=w;print i;exit}'
 I6C='$1=="inet6"&&$2!~/^fe80:/&&!/duplicated/{g=($2~/^[23]/);if(g&&!/deprecated|tentative|detached/){f=1;print$2;exit}if(g&&!/deprecated/&&!a)a=$2;if(g&&!d)d=$2;if(!b)b=$2}END{if(!f){if(a)print a;else if(d)print d;else if(b)print b}}'
 I6E='$1=="inet6"&&$2~/^fe80:/&&!/duplicated/{print$2;exit}'
 I1T='$3~/G/&&$(NF-($NF~/^[0-9]+$/))==w{if(!a&&$1~/^(default|0\.0\.0\.0(\/0)?)$/&&$2!~/:/)a=$2;if(!b&&$1~/^(default|::\/0)$/&&$2~/:/){sub(/%.*/,"",$2);b=$2}}END{printf "%s %s\n",a?a:"-",b?b:"-"}'
-I2T='BEGIN{l=tolower(w);for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if(tolower($0)~"new +routers +\\("l"\\):")r=$NF;close(f);if(r!=""){print r;exit}}}'
+I2T='BEGIN{l=tolower(w);gsub(/\./,"[.]",l);for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if(match(tolower($0),"new +routers +\\("l"\\): +[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+")){r=substr($0,RSTART,RLENGTH);sub(/.*: +/,"",r)}close(f);if(r!=""){print r;exit}};exit}'
 I3T='$1=="lease"{i=""}$1=="option"&&$2=="routers"{i=$3}END{sub(/[,;].*/,"",i);if(i)print i}'
-I4T='BEGIN{for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if($0~"Received RA specifying route [^[:space:]]+ for interface .*\\("w"\\)"){r=$0;sub(/.*Received RA specifying route /,"",r);sub(/[ \t].*/,"",r)}close(f);if(r!=""){sub(/%.*/,"",r);print r;exit}}}'
+I4T='BEGIN{q=w;gsub(/\./,"[.]",q);for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if($0~"Received RA specifying route [^[:space:]]+ for interface .*\\("q"\\)"){r=$0;sub(/.*Received RA specifying route /,"",r);sub(/[ \t].*/,"",r)}close(f);if(r!=""){sub(/^\[/,"",r);sub(/%.*/,"",r);sub(/\]$/,"",r);print r;exit}};exit}'
 
 n6p() { awk -v r="${1:-1..4}" "$F56$AWI" 2>$DNL; }
 ifo() { ifconfig "$1" 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^[^[:blank:]]/* &/' 2>$DNL; }
@@ -40,7 +40,7 @@ i6l() {
     [ -f "$PD6" ] && read -r c < "$PD6" 2>$DNL
     p=$(awk -v c="$c" "$F56$AWL" $LOG 2>$DNL)
     if [ "$p" != "$c" ]; then
-        if [ -n "$p" ]; then t="${PD6}.$$"; printf '%s\n' "$p" > "$t" 2>$DNL && mv -f "$t" "$PD6" 2>$DNL
+        if [ -n "$p" ]; then t="${PD6}.$$"; printf '%s\n' "$p" > "$t" 2>$DNL && mv -f "$t" "$PD6" 2>$DNL || rm -f "$t" 2>$DNL
         else rm -f "$PD6" 2>$DNL
         fi
     fi

@@ -16,7 +16,8 @@ BTF="/var/run/booting"
 
 rfc() { local r=0;sysctl "dev.igc.${1}.fc=3" > $DNL 2>&1 || r=1;sysctl "dev.igc.${1}.fc=0" > $DNL 2>&1 || r=1;return "$r"; }
 tfc() { ifconfig "igc${1}" 2>$DNL | grep -q "status: active"; }
-cfc() { local n e;e=0;for n;do if tfc "$n";then rfc "$n" || e=1;else PND="${PND:+$PND }$n";fi;done;return "$e"; }
+cfc() { local n;ACT="";PND="";for n;do tfc "$n" && ACT="${ACT:+$ACT }$n" || PND="${PND:+$PND }$n";done; }
+apl() { [ -n "$1" ] || return 0;IFL="" "$0" -n $1 > $DNL 2>&1; }
 
 if [ "$1" = "-w" ]; then
     shift
@@ -24,34 +25,29 @@ if [ "$1" = "-w" ]; then
     w=0
     while [ -f "$BTF" ] && [ "$w" -lt 180 ]; do sleep 1;w=$((w + 1)); done
     while [ -n "$PTS" ]; do
-        ACT="";PND=""
-        for n in $PTS; do
-            if tfc "$n"; then ACT="${ACT:+$ACT }$n"
-            else PND="${PND:+$PND }$n"
-            fi
-        done
-        [ -n "$ACT" ] && IFL="" "$0" -n $ACT > $DNL 2>&1
-        PTS="$PND"
+        cfc $PTS;apl "$ACT";PTS="$PND"
         [ -n "$PTS" ] || break
-        [ "$w" -lt 180 ] || { IFL="" "$0" -n $PTS > $DNL 2>&1;break; }
+        [ "$w" -lt 180 ] || { apl "$PTS";break; }
         sleep 1;w=$((w + 1))
     done
     exit 0
 fi
 
-if [ -z "$IFL" ]; then export IFL=1;exec lockf -s -k -t 30 "$LCK" "$0" "$@";fi
 BOOT=0;NOWAIT=0
 while case "$1" in -b) BOOT=1;; -n) NOWAIT=1;; *) false;; esac; do shift; done
 [ "$#" -gt 0 ] && PTS="$*" || PTS="0 1 2 3"
+if [ "$NOWAIT" -eq 1 ]; then
+    if [ -z "$IFL" ]; then export IFL=1;exec lockf -s -k -t 30 "$LCK" "$0" -n "$@";fi
+    e=0;for n in $PTS;do rfc "$n" || e=1;done;exit "$e"
+fi
 
 e=0
-PND="";cfc $PTS || e=1;PTS="$PND"
-if [ "$NOWAIT" -eq 1 ]; then for n in $PND;do rfc "$n" || e=1;done;exit "$e"; fi
+cfc $PTS;apl "$ACT" || e=1;PTS="$PND"
 if [ "$BOOT" -eq 1 ] || { [ "$#" -eq 0 ] && [ -f "$BTF" ]; }; then
     daemon -f lockf -s -k -t 0 "$BLC" "$0" -w "$@" > $DNL 2>&1 || e=1
     exit "$e"
 fi
 if [ "$#" -eq 0 ] && ! lockf -s -k -t 0 "$BLC" true 2>$DNL; then exit "$e"; fi
-w=0;while [ -n "$PTS" ] && [ "$w" -lt 15 ];do sleep 1;w=$((w + 1));PND="";cfc $PTS || e=1;PTS="$PND";done
-for n in $PND;do rfc "$n" || e=1;done
+w=0;while [ -n "$PTS" ] && [ "$w" -lt 15 ];do sleep 1;w=$((w + 1));cfc $PTS;apl "$ACT" || e=1;PTS="$PND";done
+apl "$PTS" || e=1
 exit "$e"

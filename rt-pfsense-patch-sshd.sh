@@ -3,19 +3,19 @@
 # OpenSSH Post-Quantum KEX Enabler
 # Trigger: shellcmd /root/rt-pfsense-patch-sshd.sh
 # Note: The OpenSSH binary compiled within this version of pfSense base userland
-#       does not support mlkem768x25519-sha256; validates via ssh -Q kex & sshd -t.
+#       does not support mlkem768x25519-sha256; validates via ssh -Q kex, sshd -t & sshd -T.
 
 DNL='/dev/null'
 SRC='/etc/sshd'
+CFG='/etc/ssh/sshd_config'
 BKP='/root/sshd.org'
-OLD='diffie-hellman-group-exchange-sha256'
 NET='sntrup761x25519-sha512@openssh.com'
-NEW="$OLD,$NET"
+PAT='^[[:blank:]]*\$sshconf.*KexAlgorithms'
 
 sss() { pfSsh.php playback svc restart sshd > $DNL 2>&1; }
 
-grep -qE "KexAlgorithms.*($NET|mlkem768x25519-sha256)" "$SRC" && exit 0
-ssh -Q kex 2>$DNL | grep -qx "$NET" || exit 1;grep -qE "KexAlgorithms.*$OLD" "$SRC" || exit 0
-cp -pf "$SRC" "$BKP" || exit 1;sed -i '' "/KexAlgorithms/s/${OLD}/${NEW}/" "$SRC"
-if grep -Fq "$NET" "$SRC" && php -l "$SRC" > $DNL 2>&1 && sss && sshd -t > $DNL 2>&1;then exit 0;fi
+grep -qE "${PAT}.*(${NET%.*}\.${NET##*.}|mlkem768x25519-sha256)" "$SRC" && exit 0
+ssh -Q kex 2>$DNL | grep -qx "$NET" || exit 1;grep -qE "${PAT}[[:blank:]]+" "$SRC" || exit 0
+cp -pf "$SRC" "$BKP" || exit 1
+if sed -i '' -E "/${PAT}/s/(KexAlgorithms[[:blank:]]+)/\1${NET},/" "$SRC" && grep -qE "${PAT}[[:blank:]]+${NET%.*}\.${NET##*.}," "$SRC" && php -l "$SRC" > $DNL 2>&1 && sss && grep -Fq "$NET" "$CFG" && sshd -t > $DNL 2>&1 && sshd -T 2>$DNL | grep -Fq "$NET";then exit 0;fi
 cp -pf "$BKP" "$SRC" > $DNL 2>&1;sss;exit 1
