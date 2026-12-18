@@ -14,7 +14,7 @@ LCK="/var/run/igc-fc.lck"
 BLC="/var/run/igc-fc-boot.lck"
 BTF="/var/run/booting"
 
-rfc() { local r=0;sysctl "dev.igc.${1}.fc=3" > $DNL 2>&1 || r=1;sysctl "dev.igc.${1}.fc=0" > $DNL 2>&1 || r=1;return "$r"; }
+rfc() { sysctl "dev.igc.${1}.fc=3" "dev.igc.${1}.fc=0" > $DNL 2>&1; }
 tfc() { ifconfig "igc${1}" 2>$DNL | grep -q "status: active"; }
 cfc() { local n;ACT="";PND="";for n;do tfc "$n" && ACT="${ACT:+$ACT }$n" || PND="${PND:+$PND }$n";done; }
 apl() { [ -n "$1" ] || return 0;IFL="" "$0" -n $1 > $DNL 2>&1; }
@@ -22,7 +22,7 @@ apl() { [ -n "$1" ] || return 0;IFL="" "$0" -n $1 > $DNL 2>&1; }
 if [ "$1" = "-w" ]; then
     shift
     [ "$#" -gt 0 ] && PTS="$*" || PTS="0 1 2 3"
-    w=0
+    a="$PTS";w=0
     while [ -f "$BTF" ] && [ "$w" -lt 180 ]; do sleep 1;w=$((w + 1)); done
     while [ -n "$PTS" ]; do
         cfc $PTS;apl "$ACT";PTS="$PND"
@@ -30,6 +30,7 @@ if [ "$1" = "-w" ]; then
         [ "$w" -lt 180 ] || { apl "$PTS";break; }
         sleep 1;w=$((w + 1))
     done
+    [ "$w" -lt 165 ] && { sleep 15;cfc $a;apl "$ACT"; }
     exit 0
 fi
 

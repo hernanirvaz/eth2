@@ -2,12 +2,13 @@
 # pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0-CURRENT@bf06074106cf
 # Auxiliary script to obtain pfSense network information
 # netstat -rn formats default routes with numeric CIDR notation
+# Note: Log inspection assumes pfSense Log Compression is set to None (uncompressed .0, .1, ...).
 
 DNL='/dev/null'
 WAN="igc0"
 LAN="igc1"
 WIP='82.155.244.204'
-PD6="/root/rt-pfsense-pd.$WAN"
+PD6="/var/run/rt-pfsense-pd.$WAN"
 LOG=''; SYL=''
 lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' 2>$DNL | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
 glg() { [ -n "$LOG" ] || LOG="$DNL $(lgl /var/log/dhcpd.log)"; }
@@ -20,6 +21,7 @@ AWL='/dhcp6c.*('"$PT1|$PT2|$PT3"') +/{k=/'"$PT2|$PT3"'|vltime=0+([^0-9]|$)/;sub(
 AWI='(s=n56($0,r))!=""{print s}'
 P56='BEGIN{p=tolower(p);for(i=1;c=substr(p,++j,1);d>1?v[i]=v[i]*16+d-2:i++)if(!(d=index(":0123456789abcdef",c)))exit;if(i!=4||int(v[1]/8192)!=1)exit;for(k=4;k<57;o[j]=v[j]){j=int((k+15)/16);m=2^(16*j-k);q=int(v[j]/m);o[j]=(q-q%2*2+1)*m;s=sprintf("%x:%x:%x:%x",o[1],o[2],o[3],o[4]);sub(/(:0)+$/,"",s);print s"::/"k++}}'
 I4L='BEGIN{for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if(match($0,/bound +to +[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/))i=substr($0,RSTART,RLENGTH);close(f);if(i!=""){sub(/.* /,"",i);break}}if(i==""){while((getline<l)>0)if($1=="fixed-address")i=$2;close(l);sub(/;.*/,"",i)}if(i==""){if((getline i<p)>0)close(p);else i=""}if(i=="")i=w;print i;exit}'
+I6G='$1=="inet6"&&$2~/^[23]/&&!/duplicated/{if(!/deprecated|tentative|detached/){f=1;print$2;exit}if(!/deprecated/&&!a)a=$2;if(!d)d=$2}END{if(!f){if(a)print a;else if(d)print d}}'
 I6C='$1=="inet6"&&$2!~/^fe80:/&&!/duplicated/{g=($2~/^[23]/);if(g&&!/deprecated|tentative|detached/){f=1;print$2;exit}if(g&&!/deprecated/&&!a)a=$2;if(g&&!d)d=$2;if(!b)b=$2}END{if(!f){if(a)print a;else if(d)print d;else if(b)print b}}'
 I6E='$1=="inet6"&&$2~/^fe80:/&&!/duplicated/{print$2;exit}'
 I1T='$3~/G/&&$(NF-($NF~/^[0-9]+$/))==w{if(!a&&$1~/^(default|0\.0\.0\.0(\/0)?)$/&&$2!~/:/)a=$2;if(!b&&$1~/^(default|::\/0)$/&&$2~/:/){sub(/%.*/,"",$2);b=$2}}END{printf "%s %s\n",a?a:"-",b?b:"-"}'
@@ -32,6 +34,7 @@ ifo() { ifconfig "$1" 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^[^[:blank:]]/* &
 nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%' 2>$DNL; }
 i4c() { ifconfig "$WAN" inet 2>$DNL | awk '$1=="inet"&&$2!="0.0.0.0"{print$2;exit}' 2>$DNL; }
 i4l() { glg; awk -v l="/var/db/dhclient.leases.$WAN" -v p="/var/db/${WAN}_ip" -v w="$WIP" "$I4L" $LOG 2>$DNL; }
+i6g() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6G" 2>$DNL; }
 i6c() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6C" 2>$DNL; }
 i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6E" 2>$DNL | n6p 5..8; }
 i6l() {
@@ -48,9 +51,9 @@ i6l() {
     return 0
 }
 ip4() { local i;i=$(i4c);[ -n "$i" ] && printf '%s\n' "$i" || i4l; }
-ip6() { local p e;p=$(i6l);e=$(i6e);[ -n "$p" ] && [ -n "$e" ] && printf '%s\n' "${p}:${e}" || i6c; }
-i6p() { i6c "$1" | n6p; }
-ip5() { case "$1" in *:*) printf '%s\n' "$1" | n6p 56 ;; *) i6c "${1:-$LAN}" | n6p 56 ;; esac; }
+ip6() { local a p e;a=$(i6g);[ -n "$a" ] && { printf '%s\n' "$a";return 0; };p=$(i6l);e=$(i6e);[ -n "$p" ] && [ -n "$e" ] && printf '%s\n' "${p}:${e}" || i6c; }
+i6p() { i6g "$1" | n6p; }
+ip5() { case "$1" in *:*) printf '%s\n' "$1" | n6p 56 ;; *) i6g "${1:-$LAN}" | n6p 56 ;; esac; }
 ipg() {
     local a b c d e f g x y
     e='\033[0;32m'; f='\033[1;5;31m'; g='\033[0m'
@@ -66,10 +69,10 @@ ipg() {
     x=$(printf '%s\n' "$b" | n6p 1..8); y=$(printf '%s\n' "$d" | n6p 1..8)
     printf 'Gateways netstat\tIPv4:\t%s\tIPv6:\t%s\nGateways logs/ndp\tLGv4:\t%s\tLGv6:\t%s ' "$a" "$b" "$c" "$d"
     if [ -n "$a" ] && [ "$a" = "$c" ] && [ -n "$x" ] && [ "$x" = "$y" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
-    a=$(i4c); b=$(i6c); c=$(i4l); d=$(i6l); y=$(i6e); d=${d:+${y:+$d:$y}}
-    x=$(printf '%s\n' "$b" | n6p 1..8); y=$(printf '%s\n' "$d" | n6p 1..8)
-    printf 'IPs ifconfig\t\tIPv4:\t%s\tIPv6:\t%s\nIPs logs\t\tLGv4:\t%s\tLGv6:\t%s ' "$a" "$b" "$c" "$d"
-    if [ -n "$a" ] && [ "$a" = "$c" ] && [ -n "$x" ] && [ "$x" = "$y" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
+    a=$(i4c); b=$(i6g); c=$(i4l); d=$(i6l)
+    x=$(printf '%s\n' "$b" | n6p 56)
+    printf 'IPs ifconfig\t\tIPv4:\t%s\tIPv6:\t%s\nIPs logs\t\tLGv4:\t%s\tPDv6:\t%s ' "$a" "$b" "$c" "${d:+$d::/56}"
+    if [ -n "$a" ] && [ "$a" = "$c" ] && [ -n "$x" ] && [ "$x" = "$d" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
 }
 ksw() {
     local m c n i a b p l d k x y

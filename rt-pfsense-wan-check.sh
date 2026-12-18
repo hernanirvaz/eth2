@@ -16,7 +16,7 @@ IPF="/tmp/rt-pfsense-ip4.$WAN"
 DN4="8.8.8.8 1.1.1.1 9.9.9.9 208.67.222.222 8.8.4.4 1.0.0.1 149.112.112.112 208.67.220.220"
 DN6="2001:4860:4860::8888 2606:4700:4700::1111 2620:fe::fe 2a13:1001::86:54:11:1 2001:4860:4860::8844 2606:4700:4700::1001 2620:fe::9 2a13:1001::86:54:11:201"
 
-if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 1 "$LCK" "$0" "$@";fi
+if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 10 "$LCK" "$0" "$@";fi
 [ -f /var/run/booting ] && [ $(($(date +%s) - $(stat -f %m /var/run/booting 2>$DNL || echo 0))) -lt 300 ] && exit 0
 tlg() { [ -f "$LOG" ] && [ "$(stat -f %z "$LOG" 2>$DNL || echo 0)" -ge 1048576 ]; }
 lgm() { tlg && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
@@ -152,7 +152,7 @@ mer() {
         printf '%s\n' "$p"               ;sleep 3
         printf '%s\n' "management/reboot";sleep 3
         printf '%s\n' "Y"                ;sleep 2
-    ) | nc -n -N -w 20 192.168.1.254 23 > $DNL 2>&1
+    ) | nc -t -n -N -w 20 192.168.1.254 23 > $DNL 2>&1
     k=$?;[ "$k" -ne 0 ] && lgm "Failed to reboot GR241AG."
     return "$k"
 }
@@ -187,7 +187,8 @@ fin() {
         else p=2
         fi
     elif [ $r -eq 0 ];then
-        if qd6 && c6o;then r6o;sleep 30;chk;r=$?
+        if ! qd6;then sd6 || lgm "[WARN] Failed to restart dhcp6c during recovery."
+        elif c6o;then r6o;sleep 30;chk;r=$?
         else c6f
         fi
     fi
@@ -197,7 +198,12 @@ fin() {
 }
 
 chk;r=$?
-if [ $r -eq 0 ];then i4s;exit 0
+if [ $r -eq 0 ];then
+    i4s
+    if ! qd6;then if sd6;then lgm "[WARN] dhcp6c was down while WAN was reachable; restarted.";else lgm "[ERROR] dhcp6c was down and failed to restart.";fi
+    elif c6o;then k6d;if sd6;then lgm "[WARN] /var/etc/dhcp6c.conf drifted; restarted dhcp6c.";else lgm "[ERROR] Failed to restart dhcp6c after config drift.";fi
+    fi
+    exit 0
 elif [ $r -eq 1 ];then
     i4s
     pdc && exit 1
@@ -211,7 +217,8 @@ ifd;sleep 5;ifu;sleep 45
 chk;r=$?
 if [ $r -eq 0 ];then
     i4s "$IP4" " during recovery"
-    if qd6 && c6o;then r6o;sleep 30;fin "physical bounce"
+    if ! qd6;then sd6 || lgm "[WARN] Failed to restart dhcp6c after physical bounce.";lgm "WAN recovered after physical bounce.";exit 0
+    elif c6o;then r6o;sleep 30;fin "physical bounce"
     else c6f;lgm "WAN recovered after physical bounce.";exit 0
     fi
 elif [ $r -eq 1 ];then
@@ -222,7 +229,7 @@ elif [ $r -eq 1 ];then
 fi
 dtn;sleep 35
 fin "daemon reset"
-if mer;then sleep 180;dtn;/root/rt-pfsense-igc-fc.sh -n 2 > $DNL 2>&1;sleep 35;fin "GR241AG reboot"
+if mer;then sleep 180;dtn;/root/rt-pfsense-igc-fc.sh 2 > $DNL 2>&1;sleep 35;fin "GR241AG reboot"
 else sleep 30;dtn;sleep 35;fin "outage retry"
 fi
 lgm "[CRITICAL] Upstream MEO FTTH outage confirmed.";exit 1
