@@ -12,6 +12,9 @@ BUT="/var/run/booting"
 LOG="/root/lkl-check.log"
 WAN="igc0"
 IPF="/tmp/rt-pfsense-ip4.$WAN"
+AW1='BEGIN{m=tolower(m)}$3=="igc1"&&$1!~/^fe80:/{if($4=="permanent"&&$1==i&&tolower($2)==m)f=1;else if(($4=="permanent"&&tolower($2)==m)||$1==i)print$1}END{if(f)print"OK"}'
+AW2='BEGIN{m=tolower(m)}$6=="igc1"{if($7=="permanent"&&$2=="("i")"&&tolower($4)==m)f=1;else if(($7=="permanent"&&tolower($4)==m)||$2=="("i")"){gsub(/[()]/,"",$2);print$2}}END{if(f)print"OK"}'
+AW3='/status: active/{a=1}/(1000baseT|2500Base-T) <full-duplex/{g=1}END{exit(a&&!g)}'
 
 if [ -z "$LLL" ]; then export LLL=1;exec lockf -s -k -t 35 "$LCK" "$0" "$@";fi
 
@@ -44,11 +47,17 @@ MPD=$(/root/rt-pfsense-ip.sh ipp)      # 2001:8a0:fcef:ac00 (LAN /64)
 # RFC 5952 canonical before ::100x
 case "$MPD" in [23]*) while case "$MPD" in *:0) MPD=${MPD%:0};; *) false;; esac; do :; done;; *) MPD='';; esac
 
-far() { printf '%s\n' "$ARP" | grep -Fiq "? ($1) at $2 on igc1 permanent" || { arp -S "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv4 ARP for $3: $1 -> $2"; }; }
+far() {
+    local o k=0
+    for o in $(printf '%s\n' "$ARP" | awk -v i="$1" -v m="$2" "$AW2"); do
+        [ "$o" = OK ] && k=1 || arp -d "$o" > $DNL 2>&1
+    done
+    [ "$k" -eq 1 ] || arp -S "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv4 ARP for $3: $1 -> $2"
+}
 fnd() {
     local o k=0
     [ -n "$MPD" ] || return 0
-    for o in $(printf '%s\n' "$NDP" | awk -v i="$1" -v m="$2" 'BEGIN{m=tolower(m)}$3=="igc1"&&$1!~/^fe80:/{if($4=="permanent"&&$1==i&&tolower($2)==m)f=1;else if(($4=="permanent"&&tolower($2)==m)||$1==i)print$1}END{if(f)print"OK"}'); do
+    for o in $(printf '%s\n' "$NDP" | awk -v i="$1" -v m="$2" "$AW1"); do
         [ "$o" = OK ] && k=1 || ndp -d "$o" > $DNL 2>&1
     done
     [ "$k" -eq 1 ] || ndp -s "$1" "$2" > $DNL 2>&1 || { ndp -d "$1" > $DNL 2>&1;ndp -s "$1" "$2" > $DNL 2>&1; } || lgm "[ERROR] Failed to set IPv6 NDP for $3: $1 -> $2"
@@ -56,7 +65,7 @@ fnd() {
 fmd() {
     local i
     for i; do
-        ifconfig "$i" 2>$DNL | awk '/status: active/{a=1}/1000baseT <full-duplex/{g=1}END{exit(a&&!g)}' || lgm "[ERROR] Interface $i is not at 1000baseT <full-duplex>"
+        ifconfig "$i" 2>$DNL | awk "$AW3" || lgm "[ERROR] Interface $i is not at 1000/2500baseT <full-duplex>"
     done
 }
 w4k() { LLW=1 lockf -s -k -t 0 "$LCW" "$0" -W 2>$DNL || return 0; }

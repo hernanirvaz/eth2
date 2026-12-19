@@ -64,7 +64,7 @@ c6o() { local f='/root/rt-pfsense-dhcp6c.conf' d='/var/etc/dhcp6c.conf';[ -s "$f
 sd6() {
     c6f || lgm "[WARNING] Missing /root/rt-pfsense-dhcp6c.conf."
     if [ -r /var/etc/dhcp6c.conf ]; then
-        dhcp6c -d -n -c /var/etc/dhcp6c.conf -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1
+        dhcp6c -D -n -c /var/etc/dhcp6c.conf -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1
     else
         lgm "[ERROR] Missing /var/etc/dhcp6c.conf."
         return 1
@@ -144,17 +144,29 @@ dtn() {
     return "$j"
 }
 mer() {
-    local p='' k
+    local p='' o='' s='' e='' k
     IFS= read -r p < /root/.meo 2>$DNL
     [ -n "$p" ] || { lgm "[ERROR] Missing /root/.meo.";return 1; }
-    (
-        printf '%s\n' "meo"              ;sleep 2
-        printf '%s\n' "$p"               ;sleep 3
-        printf '%s\n' "management/reboot";sleep 3
-        printf '%s\n' "Y"                ;sleep 2
-    ) | nc -t -n -N -w 20 192.168.1.254 23 > $DNL 2>&1
-    k=$?;[ "$k" -ne 0 ] && lgm "Failed to reboot GR241AG."
-    return "$k"
+    o=$(
+        (
+            sleep 2
+            printf '%s\n' "meo"              ;sleep 2
+            printf '%s\n' "$p"               ;sleep 3
+            printf '%s\n' "management/reboot";sleep 3
+            printf '%s\n' "Y"                ;sleep 2
+        ) | nc -t -n -N -w 6 192.168.1.254 23 2>&1
+    )
+    k=$?
+    s=$(printf '%s\n' "$o" | LC_ALL=C tr -cd '\011\012\040-\176')
+    e=$(printf '%s\n' "$s" | grep -a -iEo 'login (incorrect|failed)|authentication failed|unknown command|ERR::[^[:space:]]*' | head -n 1)
+    if [ "$k" -ne 0 ] || [ -z "$s" ] || [ -n "$e" ]; then
+        [ "$k" -eq 0 ] && [ -z "$s" ] && [ -z "$e" ] && e="empty telnet response"
+        lgm "[ERROR] Failed to reboot GR241AG (rc=$k)${e:+ ($e)}."
+        [ "$k" -eq 0 ] && k=1
+        return "$k"
+    fi
+    lgm "[WARN] Issued GR241AG reboot"
+    return 0
 }
 pdc() {
     local d l o
@@ -199,6 +211,7 @@ fin() {
 
 chk;r=$?
 if [ $r -eq 0 ];then
+    /root/rt-pfsense-igc-fc.sh -n > $DNL 2>&1
     i4s
     if ! qd6;then if sd6;then lgm "[WARN] dhcp6c was down while WAN was reachable; restarted.";else lgm "[ERROR] dhcp6c was down and failed to restart.";fi
     elif c6o;then k6d;if sd6;then lgm "[WARN] /var/etc/dhcp6c.conf drifted; restarted dhcp6c.";else lgm "[ERROR] Failed to restart dhcp6c after config drift.";fi
@@ -214,6 +227,7 @@ elif [ $r -eq 1 ];then
 fi
 IP4=$(/root/rt-pfsense-ip.sh ip4)
 ifd;sleep 5;ifu;sleep 45
+/root/rt-pfsense-igc-fc.sh -n 0 > $DNL 2>&1
 chk;r=$?
 if [ $r -eq 0 ];then
     i4s "$IP4" " during recovery"
@@ -229,7 +243,22 @@ elif [ $r -eq 1 ];then
 fi
 dtn;sleep 35
 fin "daemon reset"
-if mer;then sleep 180;dtn;/root/rt-pfsense-igc-fc.sh 2 > $DNL 2>&1;sleep 35;fin "GR241AG reboot"
-else sleep 30;dtn;sleep 35;fin "outage retry"
+if mer;then
+    sleep 180
+    /root/rt-pfsense-igc-fc.sh -n 0 2 > $DNL 2>&1
+    chk;r=$?
+    if [ $r -lt 2 ];then
+        i4s "$IP4" " during recovery"
+        if [ $r -eq 0 ];then
+            if ! qd6 || c6o;then fin "GR241AG reboot";else lgm "WAN recovered after GR241AG reboot.";exit 0;fi
+        elif pdc;then
+            lgm "[WARN] WAN IPv4 recovered after GR241AG reboot (IPv6 PD changed).";exit 1
+        else
+            r6o;sleep 30;fin "GR241AG reboot"
+        fi
+    fi
+    dtn;/root/rt-pfsense-igc-fc.sh -n 0 2 > $DNL 2>&1;sleep 35;fin "GR241AG reboot"
+else
+    sleep 30;dtn;sfc;sleep 35;fin "outage retry"
 fi
 lgm "[CRITICAL] Upstream MEO FTTH outage confirmed.";exit 1
