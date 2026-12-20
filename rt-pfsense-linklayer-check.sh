@@ -40,12 +40,10 @@ if [ "$1" = "-W" ]; then
     exit 0
 fi
 
-ARP="$(arp -an 2>$DNL)"
-NDP="$(ndp -an 2>$DNL)"
-MPD=$(/root/rt-pfsense-ip.sh ipp)      # 2001:8a0:fcef:ac00 (LAN /64)
-# MEO has 2001:8a0::/32 that allows a /56 where both the 3rd and 4th hextets could be zero
-# RFC 5952 canonical before ::100x
+MPD=$(/root/rt-pfsense-ip.sh ipp)
 case "$MPD" in [23]*) while case "$MPD" in *:0) MPD=${MPD%:0};; *) false;; esac; do :; done;; *) MPD='';; esac
+ARP="$(arp -an 2>$DNL)"
+[ -n "$MPD" ] && NDP="$(ndp -an 2>$DNL)" || NDP=''
 
 far() {
     local o k=0

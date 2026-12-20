@@ -17,8 +17,11 @@ if [ -z "$PSL" ]; then export PSL=1;exec lockf -s -k -t 30 "$LCK" "$0" "$@";fi
 sss() { pfSsh.php playback svc restart sshd > $DNL 2>&1; }
 
 grep -qE "${PAT}.*(sntrup761x25519-sha512(@openssh\.com)?|mlkem768x25519-sha256)" "$SRC" && exit 0
-ssh -Q kex 2>$DNL | grep -qx "$NET" || exit 1;grep -qE "${PAT}[[:blank:]]+" "$SRC" || exit 0
+ssh -Q kex 2>$DNL | grep -qx "$NET" || exit 1
+grep -qE "${PAT}[[:blank:]]+" "$SRC" || exit 0
+php -l "$SRC" > $DNL 2>&1 || exit 1
 cp -pf "$SRC" "$BKP" || exit 1
+
 r=0
 if sed -i '' -E "/${PAT}/s/(KexAlgorithms[[:blank:]]+)/\1${NET},/" "$SRC" \
   && grep -qE "${PAT}[[:blank:]]+${NET%.*}\.${NET##*.}," "$SRC" \

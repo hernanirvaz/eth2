@@ -128,7 +128,8 @@ dtn() {
         pfctl -q -k 0.0.0.0/0 -k "$f" > $DNL 2>&1
     fi
     ks6 "$d" "$l" "$o" "$u" "$a" "$b";/root/rt-pfsense-ip.sh ipk 4
-    c6f;pfSctl -c "interface reload wan" > $DNL 2>&1
+    c6f
+    pfSctl -c "interface reload wan" > $DNL 2>&1 || lgm "[ERROR] pfSctl interface reload wan failed."
     w=0;while ! qd4 && [ ! -s "$p" ] && [ "$w" -lt 10 ];do sleep 1;w=$((w + 1));done
     w=0;while   qd4 && [ ! -s "$p" ] && [ "$w" -lt 65 ];do sleep 1;w=$((w + 1));done
     if [ -s "$p" ] && qp6 "$p";then
