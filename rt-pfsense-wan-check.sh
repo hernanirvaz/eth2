@@ -2,11 +2,6 @@
 # pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0-CURRENT@bf06074106cf
 # WAN interface health & recovery (igc0) - Disaster Recovery Watchdog
 # Trigger: Services Cron: */5 * * * * root /root/rt-pfsense-wan-check.sh
-# Notes:
-#   - WAN requests PD in config.xml (generating /var/etc/dhcp6c.conf), while LAN/IOT use
-#     Static IPv6 so pfSctl -c "interface reload wan" does not start dhcp6c.
-#   - /root/rt-pfsense-dhcp6c.conf overrides /var/etc/dhcp6c.conf when present (if removed,
-#     sd6() logs a warning and falls back to pfSense's generic /var/etc/dhcp6c.conf).
 
 DNL='/dev/null'
 LCK="/var/run/wan-check.lck"
@@ -15,6 +10,7 @@ WAN="igc0"
 IPF="/tmp/rt-pfsense-ip4.$WAN"
 DN4="8.8.8.8 1.1.1.1 9.9.9.9 208.67.222.222 8.8.4.4 1.0.0.1 149.112.112.112 208.67.220.220"
 DN6="2001:4860:4860::8888 2606:4700:4700::1111 2620:fe::fe 2a13:1001::86:54:11:1 2001:4860:4860::8844 2606:4700:4700::1001 2620:fe::9 2a13:1001::86:54:11:201"
+MEF='login (incorrect|failed|timed out)|authentication failed|permission denied|(invalid|unknown) command|ERR::[^[:space:]]*'
 
 if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 10 "$LCK" "$0" "$@";fi
 [ -f /var/run/booting ] && [ $(($(date +%s) - $(stat -f %m /var/run/booting 2>$DNL || echo 0))) -lt 300 ] && exit 0
@@ -62,7 +58,11 @@ i4s() {
 c6f() { local f='/root/rt-pfsense-dhcp6c.conf' d='/var/etc/dhcp6c.conf';[ -s "$f" ] || return 1;cmp -s "$f" "$d" 2>$DNL || cp -f "$f" "$d" > $DNL 2>&1; }
 c6o() { local f='/root/rt-pfsense-dhcp6c.conf' d='/var/etc/dhcp6c.conf';[ -s "$f" ] && ! cmp -s "$f" "$d" 2>$DNL; }
 sd6() {
-    c6f || lgm "[WARNING] Missing /root/rt-pfsense-dhcp6c.conf."
+    if [ ! -s /root/rt-pfsense-dhcp6c.conf ]; then
+        lgm "[WARN] Missing /root/rt-pfsense-dhcp6c.conf."
+    elif ! c6f; then
+        lgm "[WARN] Failed to copy /root/rt-pfsense-dhcp6c.conf to /var/etc/dhcp6c.conf."
+    fi
     if [ -r /var/etc/dhcp6c.conf ]; then
         dhcp6c -D -n -c /var/etc/dhcp6c.conf -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1
     else
@@ -146,6 +146,7 @@ dtn() {
 mer() {
     local p='' o='' s='' e='' k
     IFS= read -r p < /root/.meo 2>$DNL
+    p=${p%"$(printf '\r')"}
     [ -n "$p" ] || { lgm "[ERROR] Missing /root/.meo.";return 1; }
     o=$(
         (
@@ -158,7 +159,8 @@ mer() {
     )
     k=$?
     s=$(printf '%s\n' "$o" | LC_ALL=C tr -cd '\011\012\040-\176')
-    e=$(printf '%s\n' "$s" | grep -a -iEo 'login (incorrect|failed)|authentication failed|unknown command|ERR::[^[:space:]]*' | head -n 1)
+    e=$(printf '%s\n' "$s" | grep -a -iEo "$MEF" | head -n 1)
+    [ -z "$e" ] && [ "$k" -ne 0 ] && e=$(printf '%s\n' "$s" | grep -a '^nc:' | head -n 1)
     if [ "$k" -ne 0 ] || [ -z "$s" ] || [ -n "$e" ]; then
         [ "$k" -eq 0 ] && [ -z "$s" ] && [ -z "$e" ] && e="empty telnet response"
         lgm "[ERROR] Failed to reboot GR241AG (rc=$k)${e:+ ($e)}."
@@ -208,6 +210,7 @@ fin() {
     [ $r -eq 0 ] && { lgm "WAN recovered after $1.";exit 0; }
     [ $r -eq 1 ] && { if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";else v6w "WAN IPv4 recovered after $1 (IPv6 unreachable)";fi;exit 1; }
 }
+dts() { local m='';m="$1";shift;dtn;sleep 35;/root/rt-pfsense-igc-fc.sh -n $* > $DNL 2>&1;fin "$m"; }
 
 chk;r=$?
 if [ $r -eq 0 ];then
@@ -241,8 +244,7 @@ elif [ $r -eq 1 ];then
     r6o;sleep 30
     fin "physical bounce"
 fi
-dtn;sleep 35
-fin "daemon reset"
+dts "daemon reset" 0
 if mer;then
     sleep 180
     /root/rt-pfsense-igc-fc.sh -n 0 2 > $DNL 2>&1
@@ -257,8 +259,8 @@ if mer;then
             r6o;sleep 30;fin "GR241AG reboot"
         fi
     fi
-    dtn;/root/rt-pfsense-igc-fc.sh -n 0 2 > $DNL 2>&1;sleep 35;fin "GR241AG reboot"
+    dts "GR241AG reboot" 0 2
 else
-    sleep 30;dtn;sfc;sleep 35;fin "outage retry"
+    sleep 30;dts "outage retry" 0
 fi
 lgm "[CRITICAL] Upstream MEO FTTH outage confirmed.";exit 1

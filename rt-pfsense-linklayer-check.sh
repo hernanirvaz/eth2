@@ -63,9 +63,13 @@ fnd() {
     [ "$k" -eq 1 ] || ndp -s "$1" "$2" > $DNL 2>&1 || { ndp -d "$1" > $DNL 2>&1;ndp -s "$1" "$2" > $DNL 2>&1; } || lgm "[ERROR] Failed to set IPv6 NDP for $3: $1 -> $2"
 }
 fmd() {
-    local i
+    local i o
     for i; do
-        ifconfig "$i" 2>$DNL | awk "$AW3" || lgm "[ERROR] Interface $i is not at 1000/2500baseT <full-duplex>"
+        if ! o=$(ifconfig "$i" 2>$DNL); then
+            lgm "[ERROR] Failed to query interface $i media state."
+            continue
+        fi
+        printf '%s\n' "$o" | awk "$AW3" || lgm "[ERROR] Interface $i is not at 1000/2500baseT <full-duplex>"
     done
 }
 w4k() { LLW=1 lockf -s -k -t 0 "$LCW" "$0" -W 2>$DNL || return 0; }

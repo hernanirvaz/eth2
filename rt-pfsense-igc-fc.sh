@@ -35,7 +35,8 @@ if [ "$1" = "-w" ]; then
         [ "$w" -lt 180 ] || { apl "$PTS";break; }
         sleep 1;w=$((w + 1))
     done
-    [ "$w" -lt 165 ] && { sleep 15;cfc $a;apl "$ACT"; }
+    [ "$w" -lt 165 ] && sleep 15
+    cfc $a;apl "$ACT"
     exit 0
 fi
 

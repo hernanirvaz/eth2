@@ -107,7 +107,7 @@ ksw() {
 }
 ipi() { local i;for i in igc0 igc1 igc2 igc3;do ifo "$i";done; }
 ifs() { local i;for i;do ifconfig "$i" 2>$DNL | awk -v i="$i" '/^[ \t]*media:/{if(match($0,/\([^)]+\)/))v=substr($0,RSTART+1,RLENGTH-2);else{sub(/^[ \t]*media:[ \t]*/,"");v=$0}}/^[ \t]*status:/{sub(/^[ \t]*status:[ \t]*/,"");s=$0}END{if(s||v)printf"PFS %s %s\t\t%s\n",i,s,v}';done; }
-ipz() { printf '%b\n' "ip{465pdcrngsawk}
+ipz() { printf '%b\n' "ip{465pdcrngsawkz}
 \t\t\tshow WAN IP(4) and LAN IP(6)
 \t\t\tcanonical (5)6 prefix from [igc{1,3}|<IPv6 address>]
 \t\t\t(p)refix Delegation from ifconfig [igc{1,3}]
