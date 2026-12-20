@@ -82,7 +82,7 @@ far "192.168.8.34" "00:01:2e:a4:f0:4c" "hrv-zotac4"
 fnd "$MPD::1004"   "00:01:2e:a4:f0:4c" "hrv-zotac4"
 far "192.168.8.31" "00:01:2e:a0:88:ea" "hrv-zotac3"
 fnd "$MPD::1003"   "00:01:2e:a0:88:ea" "hrv-zotac3"
-fmd igc0 igc1
+fmd igc0 igc1 igc2 igc3
 /root/rt-pfsense-igc-fc.sh -n > $DNL 2>&1 || lgm "[ERROR] Failed to enforce igc flow control off."
 w4k
 exit 0

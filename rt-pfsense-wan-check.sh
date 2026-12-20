@@ -194,24 +194,24 @@ v6w() {
     lgm "[WARN] $1 ($s)."
 }
 fin() {
-    local r p=0
+    local r p=0 q=${2:-1}
     chk;r=$?
     if [ $r -eq 1 ];then
         if pdc;then p=1
-        elif ! qd6 || c6o;then r6o;sleep 30;chk;r=$?
+        elif ! qd6 || c6o;then i4s "$IP4" " during recovery" "$q";q=1;r6o;sleep 30;chk;r=$?
         else p=2
         fi
     elif [ $r -eq 0 ];then
         if ! qd6;then sd6 || lgm "[WARN] Failed to restart dhcp6c during recovery."
-        elif c6o;then r6o;sleep 30;chk;r=$?
+        elif c6o;then i4s "$IP4" " during recovery" "$q";q=1;r6o;sleep 30;chk;r=$?
         else c6f
         fi
     fi
-    [ $r -lt 2 ] && i4s "$IP4" " during recovery" 0
+    [ $r -lt 2 ] && i4s "$IP4" " during recovery" "$q"
     [ $r -eq 0 ] && { lgm "WAN recovered after $1.";exit 0; }
     [ $r -eq 1 ] && { if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";else v6w "WAN IPv4 recovered after $1 (IPv6 unreachable)";fi;exit 1; }
 }
-dts() { local m='';m="$1";shift;dtn;sleep 35;/root/rt-pfsense-igc-fc.sh -n $* > $DNL 2>&1;fin "$m"; }
+dts() { local m='';m="$1";shift;dtn;sleep 35;/root/rt-pfsense-igc-fc.sh -n $* > $DNL 2>&1;fin "$m" 0; }
 
 chk;r=$?
 if [ $r -eq 0 ];then
@@ -222,6 +222,7 @@ if [ $r -eq 0 ];then
     fi
     exit 0
 elif [ $r -eq 1 ];then
+    /root/rt-pfsense-igc-fc.sh -n > $DNL 2>&1
     i4s
     pdc && exit 1
     r6o;sleep 30
