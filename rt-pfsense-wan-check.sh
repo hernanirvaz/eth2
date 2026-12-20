@@ -8,6 +8,9 @@ LCK="/var/run/wan-check.lck"
 LOG="/root/wan-check.log"
 WAN="igc0"
 IPF="/tmp/rt-pfsense-ip4.$WAN"
+PDF="/tmp/rt-pfsense-pd-alert.$WAN"
+C6S='/root/rt-pfsense-dhcp6c.conf'
+C6D='/var/etc/dhcp6c.conf'
 DN4="8.8.8.8 1.1.1.1 9.9.9.9 208.67.222.222 8.8.4.4 1.0.0.1 149.112.112.112 208.67.220.220"
 DN6="2001:4860:4860::8888 2606:4700:4700::1111 2620:fe::fe 2a13:1001::86:54:11:1 2001:4860:4860::8844 2606:4700:4700::1001 2620:fe::9 2a13:1001::86:54:11:201"
 MEF='login (incorrect|failed|timed out)|authentication failed|permission denied|(invalid|unknown) command|ERR::[^[:space:]]*'
@@ -16,6 +19,13 @@ if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 10 "$LCK" "$0" "$@";fi
 [ -f /var/run/booting ] && [ $(($(date +%s) - $(stat -f %m /var/run/booting 2>$DNL || echo 0))) -lt 300 ] && exit 0
 tlg() { [ -f "$LOG" ] && [ "$(stat -f %z "$LOG" 2>$DNL || echo 0)" -ge 1048576 ]; }
 lgm() { tlg && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
+atw() {
+    local d="$1" t="${1}.$$"
+    shift
+    if [ "$1" = "-f" ]; then cp -f "$2" "$t" > $DNL 2>&1; else printf '%s\n' "$1" > "$t" 2>$DNL; fi
+    if [ $? -eq 0 ] && mv -f "$t" "$d" > $DNL 2>&1; then return 0; fi
+    rm -f "$t" > $DNL 2>&1;return 1
+}
 pig() { ping -n -c "$2" -o -W 1000 "$1" > $DNL 2>&1; }
 pn() {
     local i='' c t
@@ -31,10 +41,19 @@ pn() {
 pi4() { pn "$DN4" 5 6 7 8 9 10; }
 pi6() { pn "$DN6" 3 5 7; }
 chk() { pi4 || return 2; pi6 && { sp6; return 0; }; return 1; }
-sfc() { local i;/root/rt-pfsense-igc-fc.sh 0 > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to reset flow control."             ;return $i; }
-ifu() { local i;ifconfig "$WAN" up           > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to bring $WAN up.";sfc;i=$((i + $?));return $i; }
-ifd() { local i;ifconfig "$WAN" down         > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "Failed to bring $WAN down."                ;return $i; }
-i4f() { local t;t="${IPF}.$$";printf '%s\n' "$1" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL || rm -f "$t" 2>$DNL; }
+sfc() { local i;/root/rt-pfsense-igc-fc.sh 0 > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to reset flow control."             ;return $i; }
+ifu() { local i;ifconfig "$WAN" up           > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to bring $WAN up.";sfc;i=$((i + $?));return $i; }
+ifd() { local i;ifconfig "$WAN" down         > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to bring $WAN down."                ;return $i; }
+k4i() {
+    local a s=' '
+    for a; do
+        [ -n "$a" ] && [ "$a" != "0.0.0.0" ] || continue
+        case "$s" in *" $a "*) continue ;; esac
+        s="$s$a "
+        pfctl -q              -k "$a" > $DNL 2>&1
+        pfctl -q -k 0.0.0.0/0 -k "$a" > $DNL 2>&1
+    done
+}
 i4s() {
     local c o='' f=''
     c=$(/root/rt-pfsense-ip.sh ipw)
@@ -43,30 +62,27 @@ i4s() {
     o=${f:-$1}
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
         if [ "${3:-1}" -eq 1 ]; then
-            if [ "$o" != "0.0.0.0" ]; then
-                pfctl -q              -k "$o" > $DNL 2>&1
-                pfctl -q -k 0.0.0.0/0 -k "$o" > $DNL 2>&1
-            fi
+            k4i "$o"
             /root/rt-pfsense-ip.sh ipk 4
             lgm "[WARN] WAN IPv4 changed ($o -> $c)${2}; purged orphaned IPv4 WAN states."
         else
             lgm "[WARN] WAN IPv4 changed ($o -> $c)${2}; state purge already completed."
         fi
     fi
-    [ "$c" = "$f" ] || i4f "$c"
+    [ "$c" = "$f" ] || atw "$IPF" "$c"
 }
-c6f() { local f='/root/rt-pfsense-dhcp6c.conf' d='/var/etc/dhcp6c.conf';[ -s "$f" ] || return 1;cmp -s "$f" "$d" 2>$DNL || cp -f "$f" "$d" > $DNL 2>&1; }
-c6o() { local f='/root/rt-pfsense-dhcp6c.conf' d='/var/etc/dhcp6c.conf';[ -s "$f" ] && ! cmp -s "$f" "$d" 2>$DNL; }
+c6f() { [ -s "$C6S" ] || return 1;cmp -s "$C6S" "$C6D" 2>$DNL && return 0;atw "$C6D" -f "$C6S"; }
+c6o() { [ -s "$C6S" ] && ! cmp -s "$C6S" "$C6D" 2>$DNL; }
 sd6() {
-    if [ ! -s /root/rt-pfsense-dhcp6c.conf ]; then
-        lgm "[WARN] Missing /root/rt-pfsense-dhcp6c.conf."
+    if [ ! -s "$C6S" ]; then
+        lgm "[WARN] Missing $C6S."
     elif ! c6f; then
-        lgm "[WARN] Failed to copy /root/rt-pfsense-dhcp6c.conf to /var/etc/dhcp6c.conf."
+        lgm "[WARN] Failed to copy $C6S to $C6D."
     fi
-    if [ -r /var/etc/dhcp6c.conf ]; then
-        dhcp6c -D -n -c /var/etc/dhcp6c.conf -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1
+    if [ -r "$C6D" ]; then
+        dhcp6c -D -n -c "$C6D" -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1
     else
-        lgm "[ERROR] Missing /var/etc/dhcp6c.conf."
+        lgm "[ERROR] Missing $C6D."
         return 1
     fi
 }
@@ -79,16 +95,22 @@ kd6() { local w=0;while qd6 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 kd4() { local w=0;while qd4 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 wd6() { local w=0;while qn6 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
 sp6() { /root/rt-pfsense-ip.sh ipd > $DNL 2>&1; }
+cpd() { [ -f "$PDF" ] && rm -f "$PDF" 2>$DNL; }
+g6p() {
+    d=$(/root/rt-pfsense-ip.sh ipd);l=$(/root/rt-pfsense-ip.sh ip5 igc1)
+    o=$(/root/rt-pfsense-ip.sh ip5 igc3);u=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
+    if [ "${1:-1}" -eq 1 ]; then
+        a=$(/root/rt-pfsense-ip.sh ipp igc1);b=$(/root/rt-pfsense-ip.sh ipp igc3)
+    else a='';b=''
+    fi
+}
 ks6() {
-    local d l o w p s a b
-    if [ $# -eq 0 ]; then
-        d=$(/root/rt-pfsense-ip.sh ipd);l=$(/root/rt-pfsense-ip.sh ip5 igc1)
-        o=$(/root/rt-pfsense-ip.sh ip5 igc3);w=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
-        a='';b=''
-    else d=$1;l=$2;o=$3;w=$4;a=$5;b=$6
+    local d l o u p s a b
+    if [ $# -eq 0 ]; then g6p 0
+    else d=$1;l=$2;o=$3;u=$4;a=$5;b=$6
     fi
     s=' '
-    for p in "$d" "$l" "$o" "$w"; do
+    for p in "$d" "$l" "$o" "$u"; do
         [ -n "$p" ] || continue
         case "$s" in *" $p "*) continue ;; esac
         s="$s$p "
@@ -98,35 +120,16 @@ ks6() {
     /root/rt-pfsense-ip.sh ipk 6 "$a" "$b"
 }
 k6d() { killall -USR1 dhcp6c > $DNL 2>&1;kd6 20;qd6 && killall -9 dhcp6c > $DNL 2>&1;rm -f /var/run/dhcp6c*.pid > $DNL 2>&1; }
-r6o() {
-    local d l o w a b
-    d=$(/root/rt-pfsense-ip.sh ipd);l=$(/root/rt-pfsense-ip.sh ip5 igc1)
-    o=$(/root/rt-pfsense-ip.sh ip5 igc3);w=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
-    a=$(/root/rt-pfsense-ip.sh ipp igc1);b=$(/root/rt-pfsense-ip.sh ipp igc3)
-    k6d;ks6 "$d" "$l" "$o" "$w" "$a" "$b";sd6
-}
+r6o() { local d l o u a b;g6p;k6d;ks6 "$d" "$l" "$o" "$u" "$a" "$b";sd6; }
 dtn() {
     local j w p i f d l o u a b
     p="/var/run/dhclient.${WAN}.pid"
     i=$(/root/rt-pfsense-ip.sh ip4)
     f='';[ -s "$IPF" ] && read -r f < "$IPF" 2>$DNL
-    d=$(/root/rt-pfsense-ip.sh ipd);l=$(/root/rt-pfsense-ip.sh ip5 igc1)
-    o=$(/root/rt-pfsense-ip.sh ip5 igc3);u=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
-    a=$(/root/rt-pfsense-ip.sh ipp igc1);b=$(/root/rt-pfsense-ip.sh ipp igc3)
+    g6p
     killall -15 dhclient > $DNL 2>&1;k6d;kd4 20;qd4 && killall -9 dhclient > $DNL 2>&1;rm -f "$p" > $DNL 2>&1
     arp -d -i "$WAN" -a > $DNL 2>&1
-    if [ -n "$i" ] && [ "$i" != "0.0.0.0" ]; then
-        pfctl -q              -k "$i" > $DNL 2>&1
-        pfctl -q -k 0.0.0.0/0 -k "$i" > $DNL 2>&1
-    fi
-    if [ -n "$IP4" ] && [ "$IP4" != "0.0.0.0" ] && [ "$IP4" != "$i" ]; then
-        pfctl -q              -k "$IP4" > $DNL 2>&1
-        pfctl -q -k 0.0.0.0/0 -k "$IP4" > $DNL 2>&1
-    fi
-    if [ -n "$f" ] && [ "$f" != "0.0.0.0" ] && [ "$f" != "$i" ] && [ "$f" != "$IP4" ]; then
-        pfctl -q              -k "$f" > $DNL 2>&1
-        pfctl -q -k 0.0.0.0/0 -k "$f" > $DNL 2>&1
-    fi
+    k4i "$i" "$IP4" "$f"
     ks6 "$d" "$l" "$o" "$u" "$a" "$b";/root/rt-pfsense-ip.sh ipk 4
     c6f
     pfSctl -c "interface reload wan" > $DNL 2>&1 || lgm "[ERROR] pfSctl interface reload wan failed."
@@ -145,7 +148,7 @@ dtn() {
     return "$j"
 }
 mer() {
-    local p='' o='' s='' e='' k
+    local p='' o='' s='' e='' k z
     IFS= read -r p < /root/.meo 2>$DNL
     p=${p%"$(printf '\r')"}
     [ -n "$p" ] || { lgm "[ERROR] Missing /root/.meo.";return 1; }
@@ -162,8 +165,9 @@ mer() {
     s=$(printf '%s\n' "$o" | LC_ALL=C tr -cd '\011\012\040-\176')
     e=$(printf '%s\n' "$s" | grep -a -iEo "$MEF" | head -n 1)
     [ -z "$e" ] && [ "$k" -ne 0 ] && e=$(printf '%s\n' "$s" | grep -a '^nc:' | head -n 1)
-    if [ "$k" -ne 0 ] || [ -z "$s" ] || [ -n "$e" ]; then
-        [ "$k" -eq 0 ] && [ -z "$s" ] && [ -z "$e" ] && e="empty telnet response"
+    z=0;printf '%s\n' "$s" | grep -aq '[^[:space:]]' || z=1
+    if [ "$k" -ne 0 ] || [ "$z" -eq 1 ] || [ -n "$e" ]; then
+        [ "$k" -eq 0 ] && [ "$z" -eq 1 ] && [ -z "$e" ] && e="empty telnet response"
         lgm "[ERROR] Failed to reboot GR241AG (rc=$k)${e:+ ($e)}."
         [ "$k" -eq 0 ] && k=1
         return "$k"
@@ -172,19 +176,29 @@ mer() {
     return 0
 }
 pdc() {
-    local d l o
+    local d l o k='' m='' f='' n
     d=$(/root/rt-pfsense-ip.sh ipd)
     l=$(/root/rt-pfsense-ip.sh ip5 igc1)
     o=$(/root/rt-pfsense-ip.sh ip5 igc3)
     if [ -n "$d" ] && [ -n "$l" ] && [ "$d" != "$l" ]; then
-        lgm "[CRITICAL] MEO IPv6 PD changed (delegated ${d}::/56 != LAN ${l}::/56); IPv4 unaffected, manual update required."
-        return 0
+        k="lan:${d}:${l}"
+        m="[CRITICAL] MEO IPv6 PD changed (delegated ${d}::/56 != LAN ${l}::/56); IPv4 unaffected, manual update required."
+    elif [ -n "$d" ] && [ -n "$o" ] && [ "$d" != "$o" ]; then
+        k="iot:${d}:${o}"
+        m="[CRITICAL] MEO IPv6 PD mismatch on IOT (delegated ${d}::/56 != IOT ${o}::/56); manual update required."
+    elif [ -n "$d" ] && [ -n "$l" ] && [ "$d" = "$l" ] && { [ -z "$o" ] || [ "$d" = "$o" ]; }; then
+        cpd
+        return 1
+    else
+        return 1
     fi
-    if [ -n "$d" ] && [ -n "$o" ] && [ "$d" != "$o" ]; then
-        lgm "[CRITICAL] MEO IPv6 PD mismatch on IOT (delegated ${d}::/56 != IOT ${o}::/56); manual update required."
-        return 0
+    [ -s "$PDF" ] && read -r f < "$PDF" 2>$DNL
+    n=$(date +%s)
+    if [ "$k" != "$f" ] || [ $((n - $(stat -f %m "$PDF" 2>$DNL || echo 0))) -ge 86400 ]; then
+        atw "$PDF" "$k"
+        lgm "$m"
     fi
-    return 1
+    return 0
 }
 v6w() {
     local d g s
@@ -208,17 +222,18 @@ fin() {
         fi
     fi
     [ $r -lt 2 ] && i4s "$IP4" " during recovery" "$q"
-    [ $r -eq 0 ] && { lgm "WAN recovered after $1.";exit 0; }
+    [ $r -eq 0 ] && { lgm "WAN recovered after $1.";cpd;exit 0; }
     [ $r -eq 1 ] && { if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";else v6w "WAN IPv4 recovered after $1 (IPv6 unreachable)";fi;exit 1; }
 }
-dts() { local m='';m="$1";shift;dtn;sleep 35;/root/rt-pfsense-igc-fc.sh -n $* > $DNL 2>&1;fin "$m" 0; }
+dts() { local m='';m="$1";shift;dtn;sleep 35;/root/rt-pfsense-igc-fc.sh -n "$@" > $DNL 2>&1;fin "$m" 0; }
 
 chk;r=$?
 if [ $r -eq 0 ];then
+    cpd
     /root/rt-pfsense-igc-fc.sh -n > $DNL 2>&1
     i4s
     if ! qd6;then if sd6;then lgm "[WARN] dhcp6c was down while WAN was reachable; restarted.";else lgm "[ERROR] dhcp6c was down and failed to restart.";fi
-    elif c6o;then k6d;if sd6;then lgm "[WARN] /var/etc/dhcp6c.conf drifted; restarted dhcp6c.";else lgm "[ERROR] Failed to restart dhcp6c after config drift.";fi
+    elif c6o;then k6d;if sd6;then lgm "[WARN] $C6D drifted; restarted dhcp6c.";else lgm "[ERROR] Failed to restart dhcp6c after config drift.";fi
     fi
     exit 0
 elif [ $r -eq 1 ];then
@@ -227,7 +242,7 @@ elif [ $r -eq 1 ];then
     pdc && exit 1
     r6o;sleep 30
     chk;r=$?
-    [ $r -eq 0 ] && { lgm "WAN IPv6 recovered after dhcp6c reset.";exit 0; }
+    [ $r -eq 0 ] && { lgm "WAN IPv6 recovered after dhcp6c reset.";cpd;exit 0; }
     [ $r -eq 1 ] && { pdc || v6w "WAN IPv6 unreachable (IPv4 OK)";exit 1; }
 fi
 IP4=$(/root/rt-pfsense-ip.sh ip4)
@@ -236,9 +251,9 @@ ifd;sleep 5;ifu;sleep 45
 chk;r=$?
 if [ $r -eq 0 ];then
     i4s "$IP4" " during recovery"
-    if ! qd6;then sd6 || lgm "[WARN] Failed to restart dhcp6c after physical bounce.";lgm "WAN recovered after physical bounce.";exit 0
+    if ! qd6;then sd6 || lgm "[WARN] Failed to restart dhcp6c after physical bounce.";lgm "WAN recovered after physical bounce.";cpd;exit 0
     elif c6o;then r6o;sleep 30;fin "physical bounce"
-    else c6f;lgm "WAN recovered after physical bounce.";exit 0
+    else c6f;lgm "WAN recovered after physical bounce.";cpd;exit 0
     fi
 elif [ $r -eq 1 ];then
     i4s "$IP4" " during recovery"
@@ -254,7 +269,7 @@ if mer;then
     if [ $r -lt 2 ];then
         i4s "$IP4" " during recovery"
         if [ $r -eq 0 ];then
-            if ! qd6 || c6o;then fin "GR241AG reboot";else lgm "WAN recovered after GR241AG reboot.";exit 0;fi
+            if ! qd6 || c6o;then fin "GR241AG reboot";else lgm "WAN recovered after GR241AG reboot.";cpd;exit 0;fi
         elif pdc;then
             lgm "[WARN] WAN IPv4 recovered after GR241AG reboot (IPv6 PD changed).";exit 1
         else

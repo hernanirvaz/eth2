@@ -14,13 +14,18 @@ LCK="/var/run/igc-fc.lck"
 BLC="/var/run/igc-fc-boot.lck"
 BTF="/var/run/booting"
 
+tfc() { ifconfig "igc${1}" 2>$DNL | grep -q "status: active"; }
 rfc() {
     local c
     c=$(sysctl -n "dev.igc.${1}.device_control" 2>$DNL)
-    case "$c" in ''|*[!0-9]*) ;; *) [ $((c & 402653184)) -eq 0 ] && return 0 ;; esac
-    sysctl "dev.igc.${1}.fc=3" "dev.igc.${1}.fc=0" > $DNL 2>&1
+    case "$c" in ''|*[!0-9]*) ;; *) [ $((c & 0x18000000)) -eq 0 ] && return 0 ;; esac
+    sysctl "dev.igc.${1}.fc=3" "dev.igc.${1}.fc=0" > $DNL 2>&1 || return 1
+    if tfc "$1"; then
+        c=$(sysctl -n "dev.igc.${1}.device_control" 2>$DNL)
+        case "$c" in ''|*[!0-9]*) ;; *) [ $((c & 0x18000000)) -eq 0 ] || return 1 ;; esac
+    fi
+    return 0
 }
-tfc() { ifconfig "igc${1}" 2>$DNL | grep -q "status: active"; }
 cfc() { local n;ACT="";PND="";for n;do tfc "$n" && ACT="${ACT:+$ACT }$n" || PND="${PND:+$PND }$n";done; }
 apl() { [ -n "$1" ] || return 0;IFL="" "$0" -n $1 > $DNL 2>&1; }
 

@@ -119,7 +119,7 @@ ipz() { printf '%b\n' "ip{465pdcrngsawkz}
 \t\t\tInterface igc{0,1} current media (s)peed
 \t\t\t(a)ll igc{0,1,2,3} configuration & routing tables
 \t\t\t(w)orking IPv4 currently on igc0
-\t\t\t(k)ill WAN-transit IPv4/IPv6 states on igc[13] [4|6|46] (FOR INTERNAL USE ONLY)"
+\t\t\t(k)ill WAN-transit IPv4/IPv6 states on igc[13] [4|6|46] [igc1_PD/64 [igc3_PD/64]] (FOR INTERNAL USE ONLY)"
 }
 
 case "${1:-nada}" in
