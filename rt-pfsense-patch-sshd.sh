@@ -1,7 +1,9 @@
 #!/bin/sh
 # pfSense v2.8.1-RELEASE (amd64) FreeBSD 15.0-CURRENT@bf06074106cf
 # OpenSSH Post-Quantum KEX Enabler
-# Trigger: shellcmd /root/rt-pfsense-patch-sshd.sh
+# Triggers:
+#   - shellcmd /root/rt-pfsense-patch-sshd.sh
+#   - Services Cron: 17 * * * * root /root/rt-pfsense-patch-sshd.sh
 # Note: The OpenSSH binary compiled within this version of pfSense base userland
 #       does not support mlkem768x25519-sha256; validates via ssh -Q kex, sshd -t & sshd -T.
 
