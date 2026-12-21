@@ -26,6 +26,8 @@ atw() {
     if [ $? -eq 0 ] && mv -f "$t" "$d" > $DNL 2>&1; then return 0; fi
     rm -f "$t" > $DNL 2>&1;return 1
 }
+hfi() { /root/rt-pfsense-ip.sh "$@"; }
+hff() { /root/rt-pfsense-igc-fc.sh "$@" > $DNL 2>&1; }
 pig() { ping -n -c "$2" -o -W 1000 "$1" > $DNL 2>&1; }
 pn() {
     local i='' c t
@@ -41,9 +43,9 @@ pn() {
 pi4() { pn "$DN4" 5 6 7 8 9 10; }
 pi6() { pn "$DN6" 3 5 7; }
 chk() { pi4 || return 2; pi6 && { sp6; return 0; }; return 1; }
-sfc() { local i;/root/rt-pfsense-igc-fc.sh 0 > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to reset flow control."             ;return $i; }
-ifu() { local i;ifconfig "$WAN" up           > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to bring $WAN up.";sfc;i=$((i + $?));return $i; }
-ifd() { local i;ifconfig "$WAN" down         > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to bring $WAN down."                ;return $i; }
+sfc() { local i;hff 0                           ;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to reset flow control."             ;return $i; }
+ifu() { local i;ifconfig "$WAN" up   > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to bring $WAN up.";sfc;i=$((i + $?));return $i; }
+ifd() { local i;ifconfig "$WAN" down > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to bring $WAN down."                ;return $i; }
 k4i() {
     local a s=' '
     for a; do
@@ -56,14 +58,14 @@ k4i() {
 }
 i4s() {
     local c o='' f=''
-    c=$(/root/rt-pfsense-ip.sh ipw)
+    c=$(hfi ipw)
     [ -n "$c" ] || return 0
     [ -s "$IPF" ] && read -r f < "$IPF" 2>$DNL
     o=${f:-$1}
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
         if [ "${3:-1}" -eq 1 ]; then
             k4i "$o"
-            /root/rt-pfsense-ip.sh ipk 4
+            hfi ipk 4
             lgm "[WARN] WAN IPv4 changed ($o -> $c)${2}; purged orphaned IPv4 WAN states."
         else
             lgm "[WARN] WAN IPv4 changed ($o -> $c)${2}; state purge already completed."
@@ -94,13 +96,13 @@ t46() { qd4 &&   qd6; }
 kd6() { local w=0;while qd6 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 kd4() { local w=0;while qd4 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 wd6() { local w=0;while qn6 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
-sp6() { /root/rt-pfsense-ip.sh ipd > $DNL 2>&1; }
+sp6() { hfi ipd > $DNL 2>&1; }
 cpd() { [ -f "$PDF" ] && rm -f "$PDF" 2>$DNL; }
 g6p() {
-    d=$(/root/rt-pfsense-ip.sh ipd);l=$(/root/rt-pfsense-ip.sh ip5 igc1)
-    o=$(/root/rt-pfsense-ip.sh ip5 igc3);u=$(/root/rt-pfsense-ip.sh ip5 "$WAN")
+    d=$(hfi ipd);l=$(hfi ip5 igc1)
+    o=$(hfi ip5 igc3);u=$(hfi ip5 "$WAN")
     if [ "${1:-1}" -eq 1 ]; then
-        a=$(/root/rt-pfsense-ip.sh ipp igc1);b=$(/root/rt-pfsense-ip.sh ipp igc3)
+        a=$(hfi ipp igc1);b=$(hfi ipp igc3)
     else a='';b=''
     fi
 }
@@ -117,20 +119,20 @@ ks6() {
         pfctl -q -i "$WAN"         -k "$p::/56" > $DNL 2>&1
         pfctl -q -i "$WAN" -k ::/0 -k "$p::/56" > $DNL 2>&1
     done
-    /root/rt-pfsense-ip.sh ipk 6 "$a" "$b"
+    hfi ipk 6 "$a" "$b"
 }
 k6d() { killall -USR1 dhcp6c > $DNL 2>&1;kd6 20;qd6 && killall -9 dhcp6c > $DNL 2>&1;rm -f /var/run/dhcp6c*.pid > $DNL 2>&1; }
 r6o() { local d l o u a b;g6p;k6d;ks6 "$d" "$l" "$o" "$u" "$a" "$b";sd6; }
 dtn() {
     local j w p i f d l o u a b
     p="/var/run/dhclient.${WAN}.pid"
-    i=$(/root/rt-pfsense-ip.sh ip4)
+    i=$(hfi ip4)
     f='';[ -s "$IPF" ] && read -r f < "$IPF" 2>$DNL
     g6p
     killall -15 dhclient > $DNL 2>&1;k6d;kd4 20;qd4 && killall -9 dhclient > $DNL 2>&1;rm -f "$p" > $DNL 2>&1
     arp -d -i "$WAN" -a > $DNL 2>&1
     k4i "$i" "$IP4" "$f"
-    ks6 "$d" "$l" "$o" "$u" "$a" "$b";/root/rt-pfsense-ip.sh ipk 4
+    ks6 "$d" "$l" "$o" "$u" "$a" "$b";hfi ipk 4
     c6f
     pfSctl -c "interface reload wan" > $DNL 2>&1 || lgm "[ERROR] pfSctl interface reload wan failed."
     w=0;while ! qd4 && [ ! -s "$p" ] && [ "$w" -lt 30 ];do sleep 1;w=$((w + 1));done
@@ -177,9 +179,9 @@ mer() {
 }
 pdc() {
     local d l o k='' m='' f='' n
-    d=$(/root/rt-pfsense-ip.sh ipd)
-    l=$(/root/rt-pfsense-ip.sh ip5 igc1)
-    o=$(/root/rt-pfsense-ip.sh ip5 igc3)
+    d=$(hfi ipd)
+    l=$(hfi ip5 igc1)
+    o=$(hfi ip5 igc3)
     if [ -n "$d" ] && [ -n "$l" ] && [ "$d" != "$l" ]; then
         k="lan:${d}:${l}"
         m="[CRITICAL] MEO IPv6 PD changed (delegated ${d}::/56 != LAN ${l}::/56); IPv4 unaffected, manual update required."
@@ -202,7 +204,7 @@ pdc() {
 }
 v6w() {
     local d g s
-    d=$(/root/rt-pfsense-ip.sh ipd)
+    d=$(hfi ipd)
     g=$(netstat -rn -f inet6 2>$DNL | awk -v w="$WAN" '$1~/^(default|::\/0)$/&&$3~/G/&&$2~/:/&&$(NF-($NF~/^[0-9]+$/))==w{print$2;exit}')
     s="dhcp6c=$(qd6 && echo up || echo down),PD=${d:-none},gw6=${g:-none}"
     lgm "[WARN] $1 ($s)."
@@ -225,19 +227,19 @@ fin() {
     [ $r -eq 0 ] && { lgm "WAN recovered after $1.";cpd;exit 0; }
     [ $r -eq 1 ] && { if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";else v6w "WAN IPv4 recovered after $1 (IPv6 unreachable)";fi;exit 1; }
 }
-dts() { local m='';m="$1";shift;dtn;sleep 35;/root/rt-pfsense-igc-fc.sh -n "$@" > $DNL 2>&1;fin "$m" 0; }
+dts() { local m='';m="$1";shift;dtn;sleep 35;hff -n "$@";fin "$m" 0; }
 
 chk;r=$?
 if [ $r -eq 0 ];then
     cpd
-    /root/rt-pfsense-igc-fc.sh -n > $DNL 2>&1
+    hff -n
     i4s
     if ! qd6;then if sd6;then lgm "[WARN] dhcp6c was down while WAN was reachable; restarted.";else lgm "[ERROR] dhcp6c was down and failed to restart.";fi
     elif c6o;then k6d;if sd6;then lgm "[WARN] $C6D drifted; restarted dhcp6c.";else lgm "[ERROR] Failed to restart dhcp6c after config drift.";fi
     fi
     exit 0
 elif [ $r -eq 1 ];then
-    /root/rt-pfsense-igc-fc.sh -n > $DNL 2>&1
+    hff -n
     i4s
     pdc && exit 1
     r6o;sleep 30
@@ -245,9 +247,9 @@ elif [ $r -eq 1 ];then
     [ $r -eq 0 ] && { lgm "WAN IPv6 recovered after dhcp6c reset.";cpd;exit 0; }
     [ $r -eq 1 ] && { pdc || v6w "WAN IPv6 unreachable (IPv4 OK)";exit 1; }
 fi
-IP4=$(/root/rt-pfsense-ip.sh ip4)
+IP4=$(hfi ip4)
 ifd;sleep 5;ifu;sleep 45
-/root/rt-pfsense-igc-fc.sh -n 0 > $DNL 2>&1
+hff -n 0
 chk;r=$?
 if [ $r -eq 0 ];then
     i4s "$IP4" " during recovery"
@@ -264,7 +266,7 @@ fi
 dts "daemon reset" 0
 if mer;then
     sleep 180
-    /root/rt-pfsense-igc-fc.sh -n 0 2 > $DNL 2>&1
+    hff -n 0 2
     chk;r=$?
     if [ $r -lt 2 ];then
         i4s "$IP4" " during recovery"

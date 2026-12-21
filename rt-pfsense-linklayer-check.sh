@@ -22,10 +22,12 @@ lck() { [ ! -f "$LCW" ] || lockf -s -k -t 0 "$LCW" true 2>$DNL; }
 tlg() { [ -f "$LOG" ] && [ "$(stat -f %z "$LOG" 2>$DNL || echo 0)" -ge 1048576 ]; }
 lgm() { tlg && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
 i4f() { local t;t="${IPF}.$$";printf '%s\n' "$1" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL || rm -f "$t" 2>$DNL; }
+hfi() { /root/rt-pfsense-ip.sh "$@"; }
+hff() { /root/rt-pfsense-igc-fc.sh "$@" > $DNL 2>&1; }
 
 if [ "$1" = "-W" ]; then
     if [ -z "$LLW" ]; then export LLW=1;exec lockf -s -k -t 0 "$LCW" "$0" -W 2>$DNL;fi
-    o='';c=$(/root/rt-pfsense-ip.sh ipw)
+    o='';c=$(hfi ipw)
     [ -n "$c" ] || exit 0
     [ -s "$IPF" ] && read -r o < "$IPF" 2>$DNL
     [ -z "$o" ] && { i4f "$c";o=$c; }
@@ -34,13 +36,13 @@ if [ "$1" = "-W" ]; then
             pfctl -q              -k "$o" > $DNL 2>&1
             pfctl -q -k 0.0.0.0/0 -k "$o" > $DNL 2>&1
         fi
-        /root/rt-pfsense-ip.sh ipk 4;i4f "$c"
+        hfi ipk 4;i4f "$c"
         lgm "[WARN] WAN IPv4 changed ($o -> $c); purged orphaned IPv4 WAN states."
     fi
     exit 0
 fi
 
-MPD=$(/root/rt-pfsense-ip.sh ipp)
+MPD=$(hfi ipp)
 case "$MPD" in [23]*) while case "$MPD" in *:0) MPD=${MPD%:0};; *) false;; esac; do :; done;; *) MPD='';; esac
 ARP="$(arp -an 2>$DNL)"
 [ -n "$MPD" ] && NDP="$(ndp -an 2>$DNL)" || NDP=''
@@ -83,6 +85,6 @@ fnd "$MPD::1004"   "00:01:2e:a4:f0:4c" "hrv-zotac4"
 far "192.168.8.31" "00:01:2e:a0:88:ea" "hrv-zotac3"
 fnd "$MPD::1003"   "00:01:2e:a0:88:ea" "hrv-zotac3"
 fmd igc0 igc1 igc2 igc3
-/root/rt-pfsense-igc-fc.sh -n > $DNL 2>&1 || lgm "[ERROR] Failed to enforce igc flow control off."
+hff -n || lgm "[ERROR] Failed to enforce igc flow control off."
 w4k
 exit 0
