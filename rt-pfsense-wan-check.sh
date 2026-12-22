@@ -14,6 +14,7 @@ C6D='/var/etc/dhcp6c.conf'
 DN4="8.8.8.8 1.1.1.1 9.9.9.9 208.67.222.222 8.8.4.4 1.0.0.1 149.112.112.112 208.67.220.220"
 DN6="2001:4860:4860::8888 2606:4700:4700::1111 2620:fe::fe 2a13:1001::86:54:11:1 2001:4860:4860::8844 2606:4700:4700::1001 2620:fe::9 2a13:1001::86:54:11:201"
 MEF='login (incorrect|failed|timed out)|authentication failed|permission denied|(invalid|unknown) command|ERR::[^[:space:]]*'
+IP4='';G6D='';G6L='';G6O='';G6U='';G61='';G63=''
 
 if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 10 "$LCK" "$0" "$@";fi
 [ -f /var/run/booting ] && [ $(($(date +%s) - $(stat -f %m /var/run/booting 2>$DNL || echo 0))) -lt 300 ] && exit 0
@@ -63,13 +64,9 @@ i4s() {
     [ -s "$IPF" ] && read -r f < "$IPF" 2>$DNL
     o=${f:-$1}
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
-        if [ "${3:-1}" -eq 1 ]; then
-            k4i "$o"
-            hfi ipk 4
-            lgm "[WARN] WAN IPv4 changed ($o -> $c)${2}; purged orphaned IPv4 WAN states."
-        else
-            lgm "[WARN] WAN IPv4 changed ($o -> $c)${2}; state purge already completed."
-        fi
+        k4i "$o"
+        hfi ipk 4
+        lgm "[WARN] WAN IPv4 changed ($o -> $c)${2}; purged orphaned IPv4 WAN states."
     fi
     [ "$c" = "$f" ] || atw "$IPF" "$c"
 }
@@ -98,33 +95,22 @@ kd4() { local w=0;while qd4 && [ "$w" -lt $1 ];do sleep 0.2;w=$((w + 1));done; }
 wd6() { local w=0;while qn6 && [ "$w" -lt $1 ];do sleep 1  ;w=$((w + 1));done; }
 sp6() { hfi ipd > $DNL 2>&1; }
 cpd() { [ -f "$PDF" ] && rm -f "$PDF" 2>$DNL; }
-g6p() {
-    d=$(hfi ipd);l=$(hfi ip5 igc1)
-    o=$(hfi ip5 igc3);u=$(hfi ip5 "$WAN")
-    if [ "${1:-1}" -eq 1 ]; then
-        a=$(hfi ipp igc1);b=$(hfi ipp igc3)
-    else a='';b=''
-    fi
-}
+g6p() { G6D=$(hfi ipd);G6L=$(hfi ip5 igc1);G6O=$(hfi ip5 igc3);G6U=$(hfi ip5 "$WAN");G61=$(hfi ipp igc1);G63=$(hfi ipp igc3); }
 ks6() {
-    local d l o u p s a b
-    if [ $# -eq 0 ]; then g6p 0
-    else d=$1;l=$2;o=$3;u=$4;a=$5;b=$6
-    fi
-    s=' '
-    for p in "$d" "$l" "$o" "$u"; do
+    local p s=' '
+    for p in "$G6D" "$G6L" "$G6O" "$G6U"; do
         [ -n "$p" ] || continue
         case "$s" in *" $p "*) continue ;; esac
         s="$s$p "
         pfctl -q -i "$WAN"         -k "$p::/56" > $DNL 2>&1
         pfctl -q -i "$WAN" -k ::/0 -k "$p::/56" > $DNL 2>&1
     done
-    hfi ipk 6 "$a" "$b"
+    hfi ipk 6 "$G61" "$G63"
 }
 k6d() { killall -USR1 dhcp6c > $DNL 2>&1;kd6 20;qd6 && killall -9 dhcp6c > $DNL 2>&1;rm -f /var/run/dhcp6c*.pid > $DNL 2>&1; }
-r6o() { local d l o u a b;g6p;k6d;ks6 "$d" "$l" "$o" "$u" "$a" "$b";sd6; }
+r6o() { g6p;k6d;ks6;sd6; }
 dtn() {
-    local j w p i f d l o u a b
+    local j w p i f
     p="/var/run/dhclient.${WAN}.pid"
     i=$(hfi ip4)
     f='';[ -s "$IPF" ] && read -r f < "$IPF" 2>$DNL
@@ -132,7 +118,7 @@ dtn() {
     killall -15 dhclient > $DNL 2>&1;k6d;kd4 20;qd4 && killall -9 dhclient > $DNL 2>&1;rm -f "$p" > $DNL 2>&1
     arp -d -i "$WAN" -a > $DNL 2>&1
     k4i "$i" "$IP4" "$f"
-    ks6 "$d" "$l" "$o" "$u" "$a" "$b";hfi ipk 4
+    ks6;hfi ipk 4
     c6f
     pfSctl -c "interface reload wan" > $DNL 2>&1 || lgm "[ERROR] pfSctl interface reload wan failed."
     w=0;while ! qd4 && [ ! -s "$p" ] && [ "$w" -lt 30 ];do sleep 1;w=$((w + 1));done
@@ -210,20 +196,20 @@ v6w() {
     lgm "[WARN] $1 ($s)."
 }
 fin() {
-    local r p=0 q=${2:-1}
+    local r p=0
     chk;r=$?
     if [ $r -eq 1 ];then
         if pdc;then p=1
-        elif ! qd6 || c6o;then i4s "$IP4" " during recovery" "$q";q=1;r6o;sleep 30;chk;r=$?
+        elif ! qd6 || c6o;then i4s "$IP4" " during recovery";r6o;sleep 30;chk;r=$?
         else p=2
         fi
     elif [ $r -eq 0 ];then
         if ! qd6;then sd6 || lgm "[WARN] Failed to restart dhcp6c during recovery."
-        elif c6o;then i4s "$IP4" " during recovery" "$q";q=1;r6o;sleep 30;chk;r=$?
+        elif c6o;then i4s "$IP4" " during recovery";r6o;sleep 30;chk;r=$?
         else c6f
         fi
     fi
-    [ $r -lt 2 ] && i4s "$IP4" " during recovery" "$q"
+    [ $r -lt 2 ] && i4s "$IP4" " during recovery"
     [ $r -eq 0 ] && { lgm "WAN recovered after $1.";cpd;exit 0; }
     [ $r -eq 1 ] && { if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";else v6w "WAN IPv4 recovered after $1 (IPv6 unreachable)";fi;exit 1; }
 }
