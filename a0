@@ -5,7 +5,6 @@ meui=$(id -u)
 megi=$(id -g)
 pfpd='2001:8a0:fcef:ac00'
 cunm=$(hostname)
-cuip=$(hostname -I);cuip=${cuip%% *}
 vip1='51.89.64.77' ;vnd1='ns31198432.ip-51-89-64.eu'   ;vnm1=${vnd1%%.*};vis1='127.0.0.1'
 vip2='51.89.64.205';vnd2='ns3168040.ip-51-89-64.eu'    ;vnm2=${vnd2%%.*};vis2='127.0.0.1'
 vip3='161.97.85.32';vnd3='vmi1007895.contaboserver.net';vnm3=${vnd3%%.*};vis3='127.0.0.1'
@@ -61,6 +60,10 @@ om09="$om09;\$1 == \"TrafficDescriptor\"            {printf \"%-35s           ME
 function fnt { [[ ! -d "$1" || -z "$(ls -A "$1" 2>/dev/null)" ]]; }
 function aex { echo "$H"|sudo -S -p '' -v   &>/dev/null; } # keep sudo alive
 function sit { ! [[ $1 =~ ^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$ ]]; }
+function sga { ip -${1:-4} -o addr show scope global | awk '{print $4}' | cut -d/ -f1; }
+cuip=$(sga)
+function sr4 { local i;for i in $(sga);do if [[ $i = 192.168.[789].* ]];then printf %s "${i%.*}.25";break;fi done; }
+function sr6 { local i a b c d o f;for i in $(sga 6);do IFS=: read -r a b c d rest <<< "$i";o="$a:$b:$c:$d";f=":6662:66ff:fe22:968";if [[ $i = ${pfpd}* ]];then printf %s "$o${f}8";break;elif [[ $i = ${pfpd:0:-1}1* ]];then printf %s "$o${f}a";break;fi done; }
 function sht { [[ ${1:-$cuip} = 192.168.[78].* ]]; }
 function sot { [[ ${1:-$cuip} = 192.168.7.* ]]; }
 function snt { [[ $1 = hrv* ]]; }
@@ -69,8 +72,8 @@ function snu { local s=$1;[[ "$s" = "192.168.8.25" || "$s" = "192.168.7.25" || "
 function sin {
   local s=$1
   case $1 in
-  hrv-protectli*) sot && s=192.168.7.25 || s=192.168.8.25 ;;
-  hrv-zotac1*)    sot && s=192.168.7.25 || s=192.168.8.25 ;;
+  hrv-protectli*) s=$(sr4) ;;
+  hrv-zotac1*)    s=$(sr4) ;;
   hrv-zotac2*) s=192.168.7.28 ;;
   hrv-zotac3*) s=192.168.8.31 ;;
   hrv-zotac4*) s=192.168.8.34 ;;
@@ -95,8 +98,8 @@ function snd {
 }
 function si6 {
   case $1 in
-  hrv-protectli*) sot && printf %s ${pfpd:0:-1}1:6662:66ff:fe22:968a || printf %s $pfpd:6662:66ff:fe22:9688 ;;
-  hrv-zotac1*)    sot && printf %s ${pfpd:0:-1}1:6662:66ff:fe22:968a || printf %s $pfpd:6662:66ff:fe22:9688 ;;
+  hrv-protectli*) sr6 ;;
+  hrv-zotac1*)    sr6 ;;
   hrv-zotac2*) printf %s ${pfpd:0:-1}1::1002 ;;
   hrv-zotac3*) printf %s $pfpd::1003 ;;
   hrv-zotac4*) printf %s $pfpd::1004 ;;
