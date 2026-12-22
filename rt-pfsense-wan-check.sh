@@ -151,8 +151,7 @@ dtn() {
 }
 mer() {
     local p='' o='' s='' e='' f='/root/.meo' k z
-    IFS= read -r p < $f 2>$DNL
-    [ -f $f ] && [ -r $f ] && IFS= read -r p < $f 2>$DNL
+    [ -f "$f" ] && [ -r "$f" ] && IFS= read -r p < "$f" 2>$DNL
     p=${p%"$(printf '\r')"}
     [ -n "$p" ] || { lgm "[ERROR] Missing $f.";return 1; }
     o=$(
