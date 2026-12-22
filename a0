@@ -68,7 +68,7 @@ function sht { [[ ${1:-$cuip} = 192.168.[78].* ]]; }
 function sot { [[ ${1:-$cuip} = 192.168.7.* ]]; }
 function snt { [[ $1 = hrv* ]]; }
 function smt { sht "$1" || snt "$1"; }
-function snu { local s=$1;[[ "$s" = "192.168.8.25" || "$s" = "192.168.7.25" || "$s" = hrv-zotac1* || "$s" = hrv-protectli* ]] && s="admin@$s";printf %s "$s"; }
+function snu { local s=$1;[[ "$s" = "192.168.7.25" || "$s" = "192.168.8.25" || "$s" = "192.168.9.25" || "$s" = hrv-zotac1* || "$s" = hrv-protectli* ]] && s="admin@$s";printf %s "$s"; }
 function sin {
   local s=$1
   case $1 in
@@ -131,8 +131,9 @@ function spn {
   hrv-zotac4*) n=2024 ;;
   hrv-intel5*) n=2025 ;;
   hrv-intel6*) n=2026 ;;
-  192.168.8.25) n=2021 ;;
   192.168.7.25) n=2021 ;;
+  192.168.8.25) n=2021 ;;
+  192.168.9.25) n=2021 ;;
   192.168.7.28) n=2022 ;;
   192.168.8.31) n=2023 ;;
   192.168.8.34) n=2024 ;;
