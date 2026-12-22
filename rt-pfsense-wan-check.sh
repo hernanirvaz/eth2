@@ -150,10 +150,11 @@ dtn() {
     return "$j"
 }
 mer() {
-    local p='' o='' s='' e='' k z
-    IFS= read -r p < /root/.meo 2>$DNL
+    local p='' o='' s='' e='' f='/root/.meo' k z
+    IFS= read -r p < $f 2>$DNL
+    [ -f $f ] && [ -r $f ] && IFS= read -r p < $f 2>$DNL
     p=${p%"$(printf '\r')"}
-    [ -n "$p" ] || { lgm "[ERROR] Missing /root/.meo.";return 1; }
+    [ -n "$p" ] || { lgm "[ERROR] Missing $f.";return 1; }
     o=$(
         (
             sleep 2
@@ -227,7 +228,7 @@ fin() {
     [ $r -eq 0 ] && { lgm "WAN recovered after $1.";cpd;exit 0; }
     [ $r -eq 1 ] && { if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";else v6w "WAN IPv4 recovered after $1 (IPv6 unreachable)";fi;exit 1; }
 }
-dts() { local m='';m="$1";shift;dtn;sleep 35;hff -n "$@";fin "$m" 0; }
+dts() { local m='';m="$1";shift;dtn;sleep 35;hff -n "$@";fin "$m"; }
 
 chk;r=$?
 if [ $r -eq 0 ];then
