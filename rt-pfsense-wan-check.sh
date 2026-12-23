@@ -93,7 +93,7 @@ sd6() {
         return 1
     fi
 }
-s6x() { sd6 && { lgm "$1";exit 0; };lgm "$2";exit 1; }
+s6x() { sd6 && { lgm "$1";exit "${3:-0}"; };lgm "$2";exit 1; }
 qd4() { pgrep -qx dhclient; }
 qd6() { pgrep -qx dhcp6c  ; }
 qp6() { pgrep -qF "$1"    ; }
@@ -106,13 +106,13 @@ kdf() { local d="$1";shift;wtl 0.2 20 pgrep -qx "$d";pgrep -qx "$d" && killall -
 k6d() { kdq USR1 dhcp6c;kdf dhcp6c /var/run/dhcp6c*.pid; }
 r6c() { qd6 && c6o || return 1;k6d;sd6;return 0; }
 cpd() { [ -f "$PDF" ] && rm -f "$PDF" 2>$DNL; }
-rok() { cpd;lgm "$1";exit 0; }
+rok() { pdc && { lgm "[WARN] WAN IPv4 recovered after ${2:-$1} (IPv6 PD mismatch).";exit 1; };lgm "$1";exit 0; }
 p1e() { lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";exit 1; }
 g6p() { G6D=$(hfi ipd);G6L=$(hfi ip5 igc1);G6O=$(hfi ip5 igc3);G6U=$(hfi ip5 "$WAN");G61=$(hfi ipp igc1);G63=$(hfi ipp igc3); }
 ks6() { kpf ::/0 "-i $WAN" "::/56" "$G6D" "$G6L" "$G6O" "$G6U";hfi ipk 6 "$G61" "$G63"; }
 r6o() { g6p;k6d;ks6;sd6; }
-r6w() { local e;r6o;e=$?;sleep 30;return "$e"; }
-r6f() { r6w;fin "$1"; }
+r6w() { local e;r6o;e=$?;[ "$e" -eq 0 ] && sleep 30;return "$e"; }
+r6f() { local d=0;r6w || d=1;fin "$1" "$d"; }
 dtn() {
     local j p i f=''
     p="/var/run/dhclient.${WAN}.pid"
@@ -197,24 +197,24 @@ v6w() {
     lgm "[WARN] $1 ($s)."
 }
 fin() {
-    local r p=0 d=0 f=0
+    local r p=0 d="${2:-0}" f=0
     chk;r=$?
     if [ $r -eq 1 ];then
         if pdc;then p=1
-        elif ! qd6 || c6o;then f=1
+        elif [ "$d" -eq 0 ] && { ! qd6 || c6o; };then f=1
         else p=2
         fi
     elif [ $r -eq 0 ];then
-        if ! qd6;then sd6 || d=1
+        if ! qd6;then sd6 && d=0 || d=1
         elif c6o;then f=1
         else c6s
         fi
     fi
-    [ $f -eq 1 ] && { i4r;r6w || d=1;chk;r=$?; }
+    [ $f -eq 1 ] && { i4r;r6w && d=0 || d=1;chk;r=$?; }
     [ $r -lt 2 ] && i4r
     if [ $r -eq 0 ];then
-        [ $d -eq 0 ] && rok "WAN recovered after $1."
-        cpd;lgm "[ERROR] WAN reachable after $1, but dhcp6c failed to restart.";exit 1
+        [ $d -eq 0 ] && rok "WAN recovered after $1." "$1"
+        pdc;lgm "[ERROR] WAN reachable after $1, but dhcp6c failed to restart.";exit 1
     fi
     if [ $r -eq 1 ];then
         if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then p1e "$1";fi
@@ -222,15 +222,18 @@ fin() {
     fi
 }
 ckr() {
-    local m="$1" r;shift
+    local m="$1" r p=0;shift
     hff -n "$@"
     chk;r=$?
     [ $r -lt 2 ] || return 2
     i4r
     if [ $r -eq 0 ];then
-        if ! qd6;then cpd;s6x "WAN recovered after $m." "[ERROR] Failed to restart dhcp6c after $m."
+        if ! qd6;then
+            pdc && p=1
+            [ $p -eq 0 ] && s6x "WAN recovered after $m." "[ERROR] Failed to restart dhcp6c after $m."
+            s6x "WAN IPv4 recovered after $m (IPv6 PD mismatch)." "[ERROR] Failed to restart dhcp6c after $m (IPv6 PD mismatch)." 1
         elif c6o;then r6f "$m";return 2
-        else c6s;rok "WAN recovered after $m."
+        else c6s;rok "WAN recovered after $m." "$m"
         fi
     fi
     pdc && p1e "$m"
@@ -240,19 +243,19 @@ dts() { local m="$1";shift;dtn;sleep 35;hff -n "$@";fin "$m"; }
 
 chk;r=$?
 if [ $r -eq 0 ];then
-    cpd;hff -n;i4s
-    if ! qd6;then s6x "[WARN] dhcp6c was down while WAN was reachable; restarted." "[ERROR] dhcp6c was down and failed to restart."
-    elif c6o;then k6d;s6x "[WARN] $C6D drifted; restarted dhcp6c." "[ERROR] Failed to restart dhcp6c after config drift."
+    p=0;hff -n;i4s;pdc && p=1
+    if ! qd6;then s6x "[WARN] dhcp6c was down while WAN was reachable; restarted." "[ERROR] dhcp6c was down and failed to restart." "$p"
+    elif c6o;then k6d;s6x "[WARN] $C6D drifted; restarted dhcp6c." "[ERROR] Failed to restart dhcp6c after config drift." "$p"
     else c6s
     fi
-    exit 0
+    exit "$p"
 elif [ $r -eq 1 ];then
     hff -n;i4s
     pdc && exit 1
     e=0;r6w || e=1;chk;r=$?
     if [ $r -eq 0 ];then
-        [ $e -eq 0 ] && rok "WAN IPv6 recovered after dhcp6c reset."
-        cpd;lgm "[ERROR] WAN IPv6 reachable after dhcp6c reset, but dhcp6c failed to restart.";exit 1
+        [ $e -eq 0 ] && rok "WAN IPv6 recovered after dhcp6c reset." "dhcp6c reset"
+        pdc;lgm "[ERROR] WAN IPv6 reachable after dhcp6c reset, but dhcp6c failed to restart.";exit 1
     fi
     [ $r -eq 1 ] && { pdc || v6w "WAN IPv6 unreachable (IPv4 OK)";exit 1; }
 fi
