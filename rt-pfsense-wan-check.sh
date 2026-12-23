@@ -196,7 +196,7 @@ v6w() {
     lgm "[WARN] $1 ($s)."
 }
 fin() {
-    local r p=0
+    local r p=0 d=0
     chk;r=$?
     if [ $r -eq 1 ];then
         if pdc;then p=1
@@ -204,13 +204,13 @@ fin() {
         else p=2
         fi
     elif [ $r -eq 0 ];then
-        if ! qd6;then sd6 || lgm "[WARN] Failed to restart dhcp6c during recovery."
-        elif c6o;then i4s "$IP4" " during recovery";r6o;sleep 30;chk;r=$?
-        else c6f
+        if ! qd6;then sd6 || { d=1;lgm "[ERROR] Failed to restart dhcp6c during recovery."; }
+        elif c6o;then i4s "$IP4" " during recovery";r6o || { d=1;lgm "[ERROR] Failed to restart dhcp6c during recovery."; };sleep 30;chk;r=$?
+        else c6f || lgm "[WARN] Missing or failed to copy $C6S to $C6D."
         fi
     fi
     [ $r -lt 2 ] && i4s "$IP4" " during recovery"
-    [ $r -eq 0 ] && { lgm "WAN recovered after $1.";cpd;exit 0; }
+    [ $r -eq 0 ] && { cpd;if [ $d -eq 0 ];then lgm "WAN recovered after $1.";exit 0;else lgm "[WARN] WAN reachable after $1, but dhcp6c failed to restart.";exit 1;fi; }
     [ $r -eq 1 ] && { if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";else v6w "WAN IPv4 recovered after $1 (IPv6 unreachable)";fi;exit 1; }
 }
 dts() { local m='';m="$1";shift;dtn;sleep 35;hff -n "$@";fin "$m"; }
@@ -220,8 +220,9 @@ if [ $r -eq 0 ];then
     cpd
     hff -n
     i4s
-    if ! qd6;then if sd6;then lgm "[WARN] dhcp6c was down while WAN was reachable; restarted.";else lgm "[ERROR] dhcp6c was down and failed to restart.";fi
-    elif c6o;then k6d;if sd6;then lgm "[WARN] $C6D drifted; restarted dhcp6c.";else lgm "[ERROR] Failed to restart dhcp6c after config drift.";fi
+    if ! qd6;then if sd6;then lgm "[WARN] dhcp6c was down while WAN was reachable; restarted.";else lgm "[ERROR] dhcp6c was down and failed to restart.";exit 1;fi
+    elif c6o;then k6d;if sd6;then lgm "[WARN] $C6D drifted; restarted dhcp6c.";else lgm "[ERROR] Failed to restart dhcp6c after config drift.";exit 1;fi
+    elif [ ! -s "$C6S" ];then lgm "[WARN] Missing $C6S."
     fi
     exit 0
 elif [ $r -eq 1 ];then
@@ -239,9 +240,13 @@ hff -n 0
 chk;r=$?
 if [ $r -eq 0 ];then
     i4s "$IP4" " during recovery"
-    if ! qd6;then sd6 || lgm "[WARN] Failed to restart dhcp6c after physical bounce.";lgm "WAN recovered after physical bounce.";cpd;exit 0
+    if ! qd6;then
+        cpd
+        if sd6;then lgm "WAN recovered after physical bounce.";exit 0
+        else lgm "[ERROR] Failed to restart dhcp6c after physical bounce.";exit 1
+        fi
     elif c6o;then r6o;sleep 30;fin "physical bounce"
-    else c6f;lgm "WAN recovered after physical bounce.";cpd;exit 0
+    else c6f || lgm "[WARN] Missing or failed to copy $C6S to $C6D.";lgm "WAN recovered after physical bounce.";cpd;exit 0
     fi
 elif [ $r -eq 1 ];then
     i4s "$IP4" " during recovery"
