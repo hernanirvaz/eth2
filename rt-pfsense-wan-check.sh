@@ -114,7 +114,7 @@ r6o() { g6p;k6d;ks6;sd6; }
 r6w() { local e;r6o;e=$?;[ "$e" -eq 0 ] && sleep 30;return "$e"; }
 r6f() { local d=0;r6w || d=1;fin "$1" "$d"; }
 dtn() {
-    local j p i f=''
+    local j p i f='' c='' o=''
     p="/var/run/dhclient.${WAN}.pid"
     i=$(hfi ip4)
     rdl "$IPF" f
@@ -127,6 +127,16 @@ dtn() {
     pfSctl -c "interface reload wan" > $DNL 2>&1 || lgm "[ERROR] pfSctl interface reload wan failed."
     wtl 1 30 n4p "$p"
     wtl 1 65 y4p "$p"
+    c=$(hfi ipw)
+    o=${f:-${IP4:-$i}}
+    if [ -n "$c" ]; then
+        if [ -n "$o" ] && [ "$c" != "$o" ]; then
+            k4i "$i" "$IP4" "$f"
+            hfi ipk 4
+            lgm "[WARN] WAN IPv4 changed ($o -> $c) during daemon reset; purged orphaned IPv4 WAN states."
+        fi
+        [ "$c" = "$f" ] || atw "$IPF" "$c"
+    fi
     if [ -s "$p" ] && qp6 "$p";then
         if ! r6c;then
             c6f;wtl 1 15 qn6
