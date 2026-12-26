@@ -41,7 +41,10 @@ i6l() {
     local c='' p='' t
     glg
     [ -f "$PD6" ] && read -r c < "$PD6" 2>$DNL
-    p=$(awk -v c="$c" "$F56$AWL" $LOG 2>$DNL)
+    if ! p=$(awk -v c="$c" "$F56$AWL" $LOG 2>$DNL); then
+        [ -n "$c" ] && printf '%s\n' "$c"
+        return 1
+    fi
     if [ "$p" != "$c" ]; then
         if [ -n "$p" ]; then t="${PD6}.$$"; printf '%s\n' "$p" > "$t" 2>$DNL && mv -f "$t" "$PD6" 2>$DNL || rm -f "$t" 2>$DNL
         else rm -f "$PD6" 2>$DNL
