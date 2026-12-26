@@ -38,8 +38,7 @@ i6g() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6G" 2>$DNL; }
 i6c() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6C" 2>$DNL; }
 i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6E" 2>$DNL | n6p 5..8; }
 i6l() {
-    local c='' p='' t
-    glg
+    local c='' p='' t;glg
     [ -f "$PD6" ] && read -r c < "$PD6" 2>$DNL
     if ! p=$(awk -v c="$c" "$F56$AWL" $LOG 2>$DNL); then
         [ -n "$c" ] && printf '%s\n' "$c"

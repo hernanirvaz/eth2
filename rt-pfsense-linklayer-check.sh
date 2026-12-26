@@ -8,7 +8,7 @@
 DNL='/dev/null'
 LCK="/var/run/linklayer-check.lck"
 LCW="/var/run/wan-check.lck"
-BUT="/var/run/booting"
+BTF="/var/run/booting"
 LOG="/root/lkl-check.log"
 WAN="igc0"
 IPF="/tmp/rt-pfsense-ip4.$WAN"
@@ -19,8 +19,8 @@ AW3='/status: active/{a=1}/(1000baseT|2500Base-T) <full-duplex/{g=1}END{exit(a&&
 if [ -z "$LLL" ]; then export LLL=1;exec lockf -s -k -t 35 "$LCK" "$0" "$@";fi
 
 lck() { [ ! -f "$LCW" ] || lockf -s -k -t 0 "$LCW" true 2>$DNL; }
-tlg() { [ -f "$LOG" ] && [ "$(stat -f %z "$LOG" 2>$DNL || echo 0)" -ge 1048576 ]; }
-lgm() { tlg && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
+stf() { stat -f "$1" "$2" 2>$DNL || echo 0; }
+lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
 i4f() { local t;t="${IPF}.$$";printf '%s\n' "$1" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL || rm -f "$t" 2>$DNL; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
 hff() { /root/rt-pfsense-igc-fc.sh "$@" > $DNL 2>&1; }
@@ -74,7 +74,7 @@ fmd() {
 }
 w4k() { LLW=1 lockf -s -k -t 0 "$LCW" "$0" -W 2>$DNL || return 0; }
 
-[ -s "$IPF" ] && [ -z "$MPD" ] && [ ! -f "$BUT" ] && lck && lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
+[ -s "$IPF" ] && [ -z "$MPD" ] && [ ! -f "$BTF" ] && lck && lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
 
 far "192.168.8.37" "48:21:0b:55:40:76" "hrv-intel5"
 fnd "$MPD::1005"   "48:21:0b:55:40:76" "hrv-intel5"

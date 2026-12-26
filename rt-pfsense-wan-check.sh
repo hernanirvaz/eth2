@@ -6,6 +6,7 @@
 DNL='/dev/null'
 LCK="/var/run/wan-check.lck"
 LOG="/root/wan-check.log"
+BTF="/var/run/booting"
 WAN="igc0"
 IPF="/tmp/rt-pfsense-ip4.$WAN"
 PDF="/tmp/rt-pfsense-pd-alert.$WAN"
@@ -18,24 +19,20 @@ IP4='';G6D='';G6L='';G6O='';G6U='';G61='';G63=''
 
 if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 10 "$LCK" "$0" "$@";fi
 stf() { stat -f "$1" "$2" 2>$DNL || echo 0; }
-[ -f /var/run/booting ] && [ $(($(date +%s) - $(stf %m /var/run/booting))) -lt 300 ] && exit 0
+[ -f "$BTF" ] && [ $(($(date +%s) - $(stf %m "$BTF"))) -lt 300 ] && exit 0
 rdl() { [ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ] && IFS= read -r "$2" < "$1" 2>$DNL; }
 wtl() { local s="$1" m="$2" w=0;shift 2;while "$@" && [ "$w" -lt "$m" ];do sleep "$s";w=$((w + 1));done; }
-tlg() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ]; }
-lgm() { tlg && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
+lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
 atw() {
-    local d="$1" t="${1}.$$"
-    shift
-    if [ "$1" = "-f" ]; then cp -f "$2" "$t" > $DNL 2>&1; else printf '%s\n' "$1" > "$t" 2>$DNL; fi
-    if [ $? -eq 0 ] && mv -f "$t" "$d" > $DNL 2>&1; then return 0; fi
-    rm -f "$t" > $DNL 2>&1;return 1
+    local d="$1" t="${1}.$$";shift
+    if [ "$1" = "-f" ];then cp -f "$2" "$t" > $DNL 2>&1;else printf '%s\n' "$1" > "$t" 2>$DNL;fi
+    if [ $? -eq 0 ] && mv -f "$t" "$d" > $DNL 2>&1;then return 0;fi;rm -f "$t" > $DNL 2>&1;return 1
 }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
 hff() { /root/rt-pfsense-igc-fc.sh "$@" > $DNL 2>&1; }
 pig() { ping -n -c "$2" -o -W 1000 "$1" > $DNL 2>&1; }
-pn() {
-    local i='' c t
-    t=$1; shift
+pie() {
+    local i='' c t;t=$1;shift
     for c; do
         set -- $t
         [ -n "$i" ] || i=$(jot -r 1 1 $#)
@@ -44,15 +41,13 @@ pn() {
     done
     return 1
 }
-pi4() { pn "$DN4" 5 6 7 8 9 10; }
-pi6() { pn "$DN6" 3 5 7; }
-sp6() { hfi ipd > $DNL 2>&1; }
-chk() { pi4 || return 2; pi6 && { sp6; return 0; }; return 1; }
+pi4() { pie "$DN4" 5 6 7 8 9 10; }
+pi6() { pie "$DN6" 3 5 7; }
+chk() { pi4 || return 2; pi6 && { hfi ipd > $DNL 2>&1; return 0; }; return 1; }
 sfc() { local i;hff 0;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to reset flow control.";return $i; }
 ifs() { local i;ifconfig "$WAN" "$1" > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "[ERROR] Failed to bring $WAN $1.";return $i; }
 kpf() {
-    local n="$1" f="$2" x="$3" a s=' ' t
-    shift 3
+    local n="$1" f="$2" x="$3" a s=' ' t;shift 3
     for a; do
         [ -n "$a" ] && [ "$a" != "0.0.0.0" ] || continue
         case "$s" in *" $a "*) continue ;; esac
@@ -63,9 +58,7 @@ kpf() {
 }
 k4i() { kpf 0.0.0.0/0 "" "" "$@"; }
 i4s() {
-    local c o='' f=''
-    c=$(hfi ipw)
-    [ -n "$c" ] || return 0
+    local c o='' f='';c=$(hfi ipw);[ -n "$c" ] || return 0
     rdl "$IPF" f
     o=${f:-$1}
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
