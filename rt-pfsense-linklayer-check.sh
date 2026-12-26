@@ -82,6 +82,4 @@ bnd "192.168.8.40" "1006" "48:21:0b:52:6c:5e" "hrv-intel6"
 bnd "192.168.8.34" "1004" "00:01:2e:a4:f0:4c" "hrv-zotac4"
 bnd "192.168.8.31" "1003" "00:01:2e:a0:88:ea" "hrv-zotac3"
 fmd igc0 igc1 igc2 igc3
-hff -n || lgm "[ERROR] Failed to enforce igc flow control off."
-w4k
-exit 0
+hff -n || lgm "[ERROR] Failed to enforce igc flow control off.";w4k;exit 0
