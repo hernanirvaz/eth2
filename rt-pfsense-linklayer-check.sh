@@ -15,29 +15,29 @@ IPF="/tmp/rt-pfsense-ip4.$WAN"
 AW1='BEGIN{m=tolower(m)}$3=="igc1"&&$1!~/^fe80:/{if($4=="permanent"&&$1==i&&tolower($2)==m)f=1;else if(($4=="permanent"&&tolower($2)==m)||$1==i)print$1}END{if(f)print"OK"}'
 AW2='BEGIN{m=tolower(m)}$6=="igc1"{if($7=="permanent"&&$2=="("i")"&&tolower($4)==m)f=1;else if(($7=="permanent"&&tolower($4)==m)||$2=="("i")"){gsub(/[()]/,"",$2);print$2}}END{if(f)print"OK"}'
 AW3='/status: active/{a=1}/(1000baseT|2500Base-T) <full-duplex/{g=1}END{exit(a&&!g)}'
+OLD='';CUR='';MPD='';ARP='';NDP=''
 
 if [ -z "$LLL" ]; then export LLL=1;exec lockf -s -k -t 35 "$LCK" "$0" "$@";fi
 
 lck() { [ ! -f "$LCW" ] || lockf -s -k -t 0 "$LCW" true 2>$DNL; }
 stf() { stat -f "$1" "$2" 2>$DNL || echo 0; }
 lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
-i4f() { local t;t="${IPF}.$$";printf '%s\n' "$1" > "$t" 2>$DNL && mv -f "$t" "$IPF" 2>$DNL || rm -f "$t" 2>$DNL; }
+atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" > "$t" 2>$DNL && mv -f "$t" "$d" > $DNL 2>&1 || { rm -f "$t" > $DNL 2>&1;return 1; }; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
 hff() { /root/rt-pfsense-igc-fc.sh "$@" > $DNL 2>&1; }
 
 if [ "$1" = "-W" ]; then
     if [ -z "$LLW" ]; then export LLW=1;exec lockf -s -k -t 0 "$LCW" "$0" -W 2>$DNL;fi
-    o='';c=$(hfi ipw)
-    [ -n "$c" ] || exit 0
-    [ -s "$IPF" ] && read -r o < "$IPF" 2>$DNL
-    [ -z "$o" ] && { i4f "$c";o=$c; }
-    if [ "$c" != "$o" ]; then
-        if [ "$o" != "0.0.0.0" ]; then
-            pfctl -q              -k "$o" > $DNL 2>&1
-            pfctl -q -k 0.0.0.0/0 -k "$o" > $DNL 2>&1
+    CUR=$(hfi ipw);[ -n "$CUR" ] || exit 0
+    [ -s "$IPF" ] && IFS= read -r OLD < "$IPF" 2>$DNL
+    [ -z "$OLD" ] && { atw "$IPF" "$CUR";OLD=$CUR; }
+    if [ "$CUR" != "$OLD" ]; then
+        if [ "$OLD" != "0.0.0.0" ]; then
+            pfctl -q              -k "$OLD" > $DNL 2>&1
+            pfctl -q -k 0.0.0.0/0 -k "$OLD" > $DNL 2>&1
         fi
-        hfi ipk 4;i4f "$c"
-        lgm "[WARN] WAN IPv4 changed ($o -> $c); purged orphaned IPv4 WAN states."
+        hfi ipk 4;atw "$IPF" "$CUR"
+        lgm "[WARN] WAN IPv4 changed ($OLD -> $CUR); purged orphaned IPv4 WAN states."
     fi
     exit 0
 fi
@@ -62,6 +62,7 @@ fnd() {
     done
     [ "$k" -eq 1 ] || ndp -s "$1" "$2" > $DNL 2>&1 || { ndp -d "$1" > $DNL 2>&1;ndp -s "$1" "$2" > $DNL 2>&1; } || lgm "[ERROR] Failed to set IPv6 NDP for $3: $1 -> $2"
 }
+bnd() { far "$1" "$3" "$4";fnd "$MPD::$2" "$3" "$4"; }
 fmd() {
     local i o
     for i; do
@@ -76,14 +77,10 @@ w4k() { LLW=1 lockf -s -k -t 0 "$LCW" "$0" -W 2>$DNL || return 0; }
 
 [ -s "$IPF" ] && [ -z "$MPD" ] && [ ! -f "$BTF" ] && lck && lgm "[ERROR] No global IPv6 prefix configured on igc1; skipped NDP bindings."
 
-far "192.168.8.37" "48:21:0b:55:40:76" "hrv-intel5"
-fnd "$MPD::1005"   "48:21:0b:55:40:76" "hrv-intel5"
-far "192.168.8.40" "48:21:0b:52:6c:5e" "hrv-intel6"
-fnd "$MPD::1006"   "48:21:0b:52:6c:5e" "hrv-intel6"
-far "192.168.8.34" "00:01:2e:a4:f0:4c" "hrv-zotac4"
-fnd "$MPD::1004"   "00:01:2e:a4:f0:4c" "hrv-zotac4"
-far "192.168.8.31" "00:01:2e:a0:88:ea" "hrv-zotac3"
-fnd "$MPD::1003"   "00:01:2e:a0:88:ea" "hrv-zotac3"
+bnd "192.168.8.37" "1005" "48:21:0b:55:40:76" "hrv-intel5"
+bnd "192.168.8.40" "1006" "48:21:0b:52:6c:5e" "hrv-intel6"
+bnd "192.168.8.34" "1004" "00:01:2e:a4:f0:4c" "hrv-zotac4"
+bnd "192.168.8.31" "1003" "00:01:2e:a0:88:ea" "hrv-zotac3"
 fmd igc0 igc1 igc2 igc3
 hff -n || lgm "[ERROR] Failed to enforce igc flow control off."
 w4k

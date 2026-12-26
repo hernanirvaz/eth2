@@ -9,10 +9,7 @@ WAN="igc0"
 LAN="igc1"
 WIP='82.155.244.204'
 PD6="/var/run/rt-pfsense-pd.$WAN"
-LOG=''; SYL=''
-lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' 2>$DNL | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
-glg() { [ -n "$LOG" ] || LOG="$DNL $(lgl /var/log/dhcpd.log)"; }
-gsy() { [ -n "$SYL" ] || SYL="$DNL $(lgl /var/log/system.log)"; }
+LOG='';SYL=''
 F56='func n56(s,r,i,h,a,b,n,m){gsub(/^[ \t]+|[ \t]+$/,"",s);sub("[/%].*","",s);s=tolower(s);if(s!~/^[0-9a-f:]+$/||s~/:::|^:[^:]|[^:]:$|^:$/||split(s,h,"::")>2)return"";if(index(s,"::")){n=h[1]==""?0:split(h[1],a,":");m=h[2]==""?0:split(h[2],b,":");if(n+m>7)return"";for(i=1;i<=8;i++)h[i]=i<=n?a[i]:(i>8-m?b[i-(8-m)]:"0")}else if(split(s,h,":")!=8)return"";for(i=8;i;sub(/^$/,0,h[i--])){if(length(h[i])>4)return"";sub(/^0+/,"",h[i])}if(r=="56")h[4]=(i=length(h[4]))<3?0:substr(h[4],1,i>3?2:1)"00";if(r=="1..8")return h[1]":"h[2]":"h[3]":"h[4]":"h[5]":"h[6]":"h[7]":"h[8];i=r=="5..8"?5:1;return h[i]":"h[i+1]":"h[i+2]":"h[i+3]}'
 PT1='(cre|upd)ate +a +prefix'
 PT2='remove +a +(site +)?prefix'
@@ -29,6 +26,10 @@ I2T='BEGIN{l=tolower(w);gsub(/\./,"[.]",l);for(k=ARGC;--k>1;){f=ARGV[k];while((g
 I3T='$1=="lease"{i=""}$1=="option"&&$2=="routers"{i=$3}END{sub(/[,;].*/,"",i);if(i)print i}'
 I4T='BEGIN{q=w;gsub(/\./,"[.]",q);for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if($0~"Received RA specifying route [^[:space:]]+ for interface .*\\("q"\\)"){r=$0;sub(/.*Received RA specifying route /,"",r);sub(/[ \t].*/,"",r)}close(f);if(r!=""){sub(/^\[/,"",r);sub(/%.*/,"",r);sub(/\]$/,"",r);print r;exit}};exit}'
 
+atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" > "$t" 2>$DNL && mv -f "$t" "$d" > $DNL 2>&1 || { rm -f "$t" > $DNL 2>&1;return 1; }; }
+lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' 2>$DNL | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
+glg() { [ -n "$LOG" ] || LOG="$DNL $(lgl /var/log/dhcpd.log)"; }
+gsy() { [ -n "$SYL" ] || SYL="$DNL $(lgl /var/log/system.log)"; }
 n6p() { awk -v r="${1:-1..4}" "$F56$AWI" 2>$DNL; }
 ifo() { ifconfig "$1" 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^[^[:blank:]]/* &/' 2>$DNL; }
 nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%' 2>$DNL; }
@@ -38,14 +39,14 @@ i6g() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6G" 2>$DNL; }
 i6c() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6C" 2>$DNL; }
 i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6E" 2>$DNL | n6p 5..8; }
 i6l() {
-    local c='' p='' t;glg
-    [ -f "$PD6" ] && read -r c < "$PD6" 2>$DNL
+    local c='' p='';glg
+    [ -f "$PD6" ] && IFS= read -r c < "$PD6" 2>$DNL
     if ! p=$(awk -v c="$c" "$F56$AWL" $LOG 2>$DNL); then
         [ -n "$c" ] && printf '%s\n' "$c"
         return 1
     fi
     if [ "$p" != "$c" ]; then
-        if [ -n "$p" ]; then t="${PD6}.$$"; printf '%s\n' "$p" > "$t" 2>$DNL && mv -f "$t" "$PD6" 2>$DNL || rm -f "$t" 2>$DNL
+        if [ -n "$p" ]; then atw "$PD6" "$p"
         else rm -f "$PD6" 2>$DNL
         fi
     fi
@@ -56,25 +57,25 @@ ip4() { local i;i=$(i4c);[ -n "$i" ] && printf '%s\n' "$i" || i4l; }
 ip6() { local a p e;a=$(i6g);[ -n "$a" ] && { printf '%s\n' "$a";return 0; };p=$(i6l);e=$(i6e);[ -n "$p" ] && [ -n "$e" ] && printf '%s\n' "${p}:${e}" || i6c; }
 i6p() { i6g "$1" | n6p; }
 ip5() { case "$1" in *:*) printf '%s\n' "$1" | n6p 56 ;; *) i6g "${1:-$LAN}" | n6p 56 ;; esac; }
+okm() { [ -n "$1" ] && [ "$1" = "$2" ] && [ -n "$3" ] && [ "$3" = "$4" ] && printf '\033[0;32mOK\033[0m\n' || printf '\033[1;5;31mMismatch found\033[0m\n'; }
+kp2() { pfctl -q -i "$1" -k "$2" -k "$3" > $DNL 2>&1;pfctl -q -i "$1" -k "$3" -k "$2" > $DNL 2>&1; }
 ipg() {
-    local a b c d e f g x y
-    e='\033[0;32m'; f='\033[1;5;31m'; g='\033[0m'
-    glg; gsy
+    local a b c d x y;glg;gsy
     set -- $(netstat -rn 2>$DNL | awk -v w="$WAN" "$I1T" 2>$DNL)
     a=$1; b=$2; [ "$a" = - ] && a=''; [ "$b" = - ] && b=''
     c=$(awk -v w="$WAN" "$I2T" $LOG 2>$DNL)
     [ -z "$c" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && c=$(awk "$I3T" "/var/db/dhclient.leases.$WAN" 2>$DNL)
-    [ -z "$c" ] && [ -f "/tmp/${WAN}_router" ] && read -r c < "/tmp/${WAN}_router" 2>$DNL
+    [ -z "$c" ] && [ -f "/tmp/${WAN}_router" ] && IFS= read -r c < "/tmp/${WAN}_router" 2>$DNL
     d=$(awk -v w="$WAN" "$I4T" $SYL 2>$DNL)
     [ -z "$d" ] && d=$(ndp -r 2>$DNL | awk -v w="$WAN" '$2=="if="w","{sub(/%.*/,"",$1);print$1;exit}' 2>$DNL)
-    [ -z "$d" ] && [ -f "/tmp/${WAN}_routerv6" ] && read -r d < "/tmp/${WAN}_routerv6" 2>$DNL && d=${d%%\%*}
+    [ -z "$d" ] && [ -f "/tmp/${WAN}_routerv6" ] && IFS= read -r d < "/tmp/${WAN}_routerv6" 2>$DNL && d=${d%%\%*}
     x=$(printf '%s\n' "$b" | n6p 1..8); y=$(printf '%s\n' "$d" | n6p 1..8)
     printf 'Gateways netstat\tIPv4:\t%s\tIPv6:\t%s\nGateways logs/ndp\tLGv4:\t%s\tLGv6:\t%s ' "$a" "$b" "$c" "$d"
-    if [ -n "$a" ] && [ "$a" = "$c" ] && [ -n "$x" ] && [ "$x" = "$y" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
+    okm "$a" "$c" "$x" "$y"
     a=$(i4c); b=$(i6g); c=$(i4l); d=$(i6l)
     x=$(printf '%s\n' "$b" | n6p 56)
     printf 'IPs ifconfig\t\tIPv4:\t%s\tIPv6:\t%s\nIPs logs\t\tLGv4:\t%s\tPDv6:\t%s ' "$a" "$b" "$c" "${d:+$d::/56}"
-    if [ -n "$a" ] && [ "$a" = "$c" ] && [ -n "$x" ] && [ "$x" = "$d" ]; then printf "%bOK%b\n" "$e" "$g"; else printf "%bMismatch found%b\n" "$f" "$g"; fi
+    okm "$a" "$c" "$x" "$d"
 }
 ksw() {
     local m c n i a b p l d k x y
@@ -86,9 +87,7 @@ ksw() {
                  192.176.0.0/12 192.192.0.0/10 193.0.0.0/8 194.0.0.0/7 \
                  196.0.0.0/6 200.0.0.0/5 208.0.0.0/4 224.0.0.0/3; do
             for n in "igc1 192.168.8.0/24" "igc3 192.168.7.0/24"; do
-                set -- $n
-                pfctl -q -i "$1" -k "$2" -k "$c" > $DNL 2>&1
-                pfctl -q -i "$1" -k "$c" -k "$2" > $DNL 2>&1
+                set -- $n; kp2 "$1" "$2" "$c"
             done
         done
     ;; esac
@@ -105,10 +104,7 @@ ksw() {
             [ -n "$a" ] || continue
             b=$(ip5 "${a}::"); [ -n "$b" ] || continue
             [ "$b" != "$p" ] && { l=$(awk -v p="$b" "$P56" 2>$DNL); p="$b"; }
-            for c in $l; do
-                pfctl -q -i "$i" -k "${a}::/$k" -k "$c" > $DNL 2>&1
-                pfctl -q -i "$i" -k "$c" -k "${a}::/$k" > $DNL 2>&1
-            done
+            for c in $l; do kp2 "$i" "${a}::/$k" "$c"; done
         done
     ;; esac
 }

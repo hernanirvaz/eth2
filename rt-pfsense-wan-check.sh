@@ -15,19 +15,15 @@ C6D='/var/etc/dhcp6c.conf'
 DN4="8.8.8.8 1.1.1.1 9.9.9.9 208.67.222.222 8.8.4.4 1.0.0.1 149.112.112.112 208.67.220.220"
 DN6="2001:4860:4860::8888 2606:4700:4700::1111 2620:fe::fe 2a13:1001::86:54:11:1 2001:4860:4860::8844 2606:4700:4700::1001 2620:fe::9 2a13:1001::86:54:11:201"
 MEF='login (incorrect|failed|timed out)|authentication failed|permission denied|(invalid|unknown) command|ERR::[^[:space:]]*'
-IP4='';G6D='';G6L='';G6O='';G6U='';G61='';G63=''
+IP4='';G6D='';G6L='';G6O='';G6U='';G61='';G63='';RDL='';RET='';PDM='';ERR=''
 
 if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 10 "$LCK" "$0" "$@";fi
 stf() { stat -f "$1" "$2" 2>$DNL || echo 0; }
 [ -f "$BTF" ] && [ $(($(date +%s) - $(stf %m "$BTF"))) -lt 300 ] && exit 0
-rdl() { [ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ] && IFS= read -r "$2" < "$1" 2>$DNL; }
+rdl() { RDL='';[ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ] && IFS= read -r RDL < "$1" 2>$DNL; }
 wtl() { local s="$1" m="$2" w=0;shift 2;while "$@" && [ "$w" -lt "$m" ];do sleep "$s";w=$((w + 1));done; }
 lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
-atw() {
-    local d="$1" t="${1}.$$";shift
-    if [ "$1" = "-f" ];then cp -f "$2" "$t" > $DNL 2>&1;else printf '%s\n' "$1" > "$t" 2>$DNL;fi
-    if [ $? -eq 0 ] && mv -f "$t" "$d" > $DNL 2>&1;then return 0;fi;rm -f "$t" > $DNL 2>&1;return 1
-}
+atw() { local d="$1" t="${1}.$$";shift;if [ "$1" = "-f" ];then cp -f "$2" "$t" > $DNL 2>&1;else printf '%s\n' "$1" > "$t" 2>$DNL;fi;if [ $? -eq 0 ] && mv -f "$t" "$d" > $DNL 2>&1;then return 0;fi;rm -f "$t" > $DNL 2>&1;return 1; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
 hff() { /root/rt-pfsense-igc-fc.sh "$@" > $DNL 2>&1; }
 pig() { ping -n -c "$2" -o -W 1000 "$1" > $DNL 2>&1; }
@@ -57,17 +53,16 @@ kpf() {
     done
 }
 k4i() { kpf 0.0.0.0/0 "" "" "$@"; }
-i4s() {
-    local c o='' f='';c=$(hfi ipw);[ -n "$c" ] || return 0
-    rdl "$IPF" f
-    o=${f:-$1}
+i4u() {
+    local c o="$1" f="$2" m="$3";shift 3
+    c=$(hfi ipw);[ -n "$c" ] || return 0
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
-        k4i "$o"
-        hfi ipk 4
-        lgm "[WARN] WAN IPv4 changed ($o -> $c)${2}; purged orphaned IPv4 WAN states."
+        k4i "$@";hfi ipk 4
+        lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states."
     fi
     [ "$c" = "$f" ] || atw "$IPF" "$c"
 }
+i4s() { local f o;rdl "$IPF";f=$RDL;o=${f:-$1};i4u "$o" "$f" "$2" "$o"; }
 i4r() { i4s "$IP4" " during recovery"; }
 c6f() { [ -s "$C6S" ] || return 1;cmp -s "$C6S" "$C6D" 2>$DNL && return 0;atw "$C6D" -f "$C6S"; }
 c6o() { [ -s "$C6S" ] && ! cmp -s "$C6S" "$C6D" 2>$DNL; }
@@ -94,10 +89,12 @@ qn6() { qd4 && ! qd6; }
 t46() { qd4 &&   qd6; }
 n4p() { ! qd4 && [ ! -s "$1" ]; }
 y4p() {   qd4 && [ ! -s "$1" ]; }
+d6c() { if ! qd6;then return 1;fi;if c6o;then c6s && return 2;return 3;fi;[ "${1:-0}" -eq 1 ] && c6s;return 0; }
+f6x() { pdc;lgm "[ERROR] WAN $1 after $2, but $3.";exit 1; }
 kdq() { killall "-$1" "$2" > $DNL 2>&1; }
 kdf() { local d="$1";shift;wtl 0.2 20 pgrep -qx "$d";pgrep -qx "$d" && killall -9 "$d" > $DNL 2>&1;rm -f "$@" > $DNL 2>&1; }
 k6d() { kdq USR1 dhcp6c;kdf dhcp6c /var/run/dhcp6c*.pid; }
-r6c() { qd6 && c6o || return 1;c6s || return 1;k6d;sd6;return 0; }
+r6c() { d6c;[ $? -eq 2 ] || return 1;k6d;sd6;return 0; }
 cpd() { [ -f "$PDF" ] && rm -f "$PDF" 2>$DNL; }
 rok() { pdc && { lgm "[WARN] WAN IPv4 recovered after ${2:-$1} (IPv6 PD mismatch).";exit 1; };lgm "$1";exit 0; }
 p1e() { lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";exit 1; }
@@ -107,11 +104,8 @@ r6o() { g6p;k6d;ks6;sd6; }
 r6w() { local e;r6o;e=$?;[ "$e" -eq 0 ] && sleep 30;return "$e"; }
 r6f() { local d=0;r6w || d=1;fin "$1" "$d"; }
 dtn() {
-    local j p i f='' c='' o=''
-    p="/var/run/dhclient.${WAN}.pid"
-    i=$(hfi ip4)
-    rdl "$IPF" f
-    g6p
+    local j p i f;p="/var/run/dhclient.${WAN}.pid"
+    i=$(hfi ip4);rdl "$IPF";f=$RDL;g6p
     kdq 15 dhclient;k6d;kdf dhclient "$p"
     arp -d -i "$WAN" -a > $DNL 2>&1
     k4i "$i" "$IP4" "$f"
@@ -120,16 +114,7 @@ dtn() {
     pfSctl -c "interface reload wan" > $DNL 2>&1 || lgm "[ERROR] pfSctl interface reload wan failed."
     wtl 1 30 n4p "$p"
     wtl 1 65 y4p "$p"
-    c=$(hfi ipw)
-    o=${f:-${IP4:-$i}}
-    if [ -n "$c" ]; then
-        if [ -n "$o" ] && [ "$c" != "$o" ]; then
-            k4i "$i" "$IP4" "$f"
-            hfi ipk 4
-            lgm "[WARN] WAN IPv4 changed ($o -> $c) during daemon reset; purged orphaned IPv4 WAN states."
-        fi
-        [ "$c" = "$f" ] || atw "$IPF" "$c"
-    fi
+    i4u "${f:-${IP4:-$i}}" "$f" " during daemon reset" "$i" "$IP4" "$f"
     if [ -s "$p" ] && qp6 "$p";then
         if qd6;then r6c
         else c6f;wtl 1 15 qn6;if qn6;then sd6;else r6c;fi
@@ -139,9 +124,8 @@ dtn() {
     return "$j"
 }
 mer() {
-    local p='' o='' s='' e='' f='/root/.meo' k z
-    rdl "$f" p
-    p=${p%"$(printf '\r')"}
+    local p o s e f='/root/.meo' k z
+    rdl "$f";p=${RDL%"$(printf '\r')"};RDL=''
     [ -n "$p" ] || { lgm "[ERROR] Missing $f.";return 1; }
     o=$(
         (
@@ -167,10 +151,8 @@ mer() {
     return 0
 }
 pdc() {
-    local d l o k='' m='' f='' n
-    d=$(hfi ipd)
-    l=$(hfi ip5 igc1)
-    o=$(hfi ip5 igc3)
+    local d l o k='' m='' f n
+    d=$(hfi ipd);l=$(hfi ip5 igc1);o=$(hfi ip5 igc3)
     if [ -n "$d" ] && [ -n "$l" ] && [ "$d" != "$l" ]; then
         k="lan:${d}:${l}"
         m="[CRITICAL] MEO IPv6 PD changed (delegated ${d}::/56 != LAN ${l}::/56); IPv4 unaffected, manual update required."
@@ -178,16 +160,13 @@ pdc() {
         k="iot:${d}:${o}"
         m="[CRITICAL] MEO IPv6 PD mismatch on IOT (delegated ${d}::/56 != IOT ${o}::/56); manual update required."
     elif [ -n "$d" ] && [ -n "$l" ] && [ "$d" = "$l" ] && { [ -z "$o" ] || [ "$d" = "$o" ]; }; then
-        cpd
-        return 1
+        cpd;return 1
     else
         return 1
     fi
-    rdl "$PDF" f
-    n=$(date +%s)
+    rdl "$PDF";f=$RDL;n=$(date +%s)
     if [ "$k" != "$f" ] || [ $((n - $(stf %m "$PDF"))) -ge 86400 ]; then
-        atw "$PDF" "$k"
-        lgm "$m"
+        atw "$PDF" "$k";lgm "$m"
     fi
     return 0
 }
@@ -199,35 +178,34 @@ v6w() {
     lgm "[WARN] $1 ($s)."
 }
 fin() {
-    local r p=0 d="${2:-0}" f=0
+    local r p=0 d="${2:-0}" f=0 s=''
     chk;r=$?
     if [ $r -eq 1 ];then
         if pdc;then p=1
         elif [ "$d" -eq 0 ];then
-            if ! qd6;then f=1
-            elif c6o;then
-                if c6s;then f=1
-                else p=2;lgm "[ERROR] WAN IPv4 recovered after $1, but failed to update $C6D."
-                fi
-            else p=2
-            fi
+            d6c
+            case $? in
+                1|2) f=1 ;;
+                3) p=2;lgm "[ERROR] WAN IPv4 recovered after $1, but failed to update $C6D." ;;
+                *) p=2 ;;
+            esac
         else p=2
         fi
     elif [ $r -eq 0 ];then
-        if ! qd6;then sd6 && d=0 || d=1
-        elif c6o;then c6s && f=1 || d=2
-        else c6s
-        fi
+        d6c 1
+        case $? in
+            1) sd6 && d=0 || d=1 ;;
+            2) f=1 ;;
+            3) d=2 ;;
+        esac
     fi
     [ $f -eq 1 ] && { i4r;r6w && d=0 || d=1;chk;r=$?; }
     [ $r -lt 2 ] && i4r
     if [ $r -eq 0 ];then
         [ $d -eq 0 ] && rok "WAN recovered after $1." "$1"
-        pdc
-        if [ $d -eq 2 ];then lgm "[ERROR] WAN reachable after $1, but failed to update $C6D."
-        else lgm "[ERROR] WAN reachable after $1, but dhcp6c failed to restart."
-        fi
-        exit 1
+        s="dhcp6c failed to restart"
+        [ $d -eq 2 ] && s="failed to update $C6D"
+        f6x "reachable" "$1" "$s"
     fi
     if [ $r -eq 1 ];then
         if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then p1e "$1";fi
@@ -241,41 +219,41 @@ ckr() {
     [ $r -lt 2 ] || return 2
     i4r
     if [ $r -eq 0 ];then
-        if ! qd6;then
-            pdc && p=1
-            [ $p -eq 0 ] && s6x "WAN recovered after $m." "[ERROR] Failed to restart dhcp6c after $m."
-            s6x "WAN IPv4 recovered after $m (IPv6 PD mismatch)." "[ERROR] Failed to restart dhcp6c after $m (IPv6 PD mismatch)." 1
-        elif c6o;then
-            if c6s;then r6f "$m";return 2;fi
-            pdc;lgm "[ERROR] WAN reachable after $m, but failed to update $C6D.";exit 1
-        else c6s;rok "WAN recovered after $m." "$m"
-        fi
+        d6c 1
+        case $? in
+            1)
+                pdc && p=1
+                [ $p -eq 0 ] && s6x "WAN recovered after $m." "[ERROR] Failed to restart dhcp6c after $m."
+                s6x "WAN IPv4 recovered after $m (IPv6 PD mismatch)." "[ERROR] Failed to restart dhcp6c after $m (IPv6 PD mismatch)." 1 ;;
+            2) r6f "$m";return 2 ;;
+            3) f6x "reachable" "$m" "failed to update $C6D" ;;
+            *) rok "WAN recovered after $m." "$m" ;;
+        esac
     fi
     pdc && p1e "$m"
     r6f "$m"
 }
 dts() { local m="$1";shift;dtn;sleep 35;hff -n "$@";fin "$m"; }
 
-chk;r=$?
-if [ $r -eq 0 ];then
-    p=0;hff -n;i4s;pdc && p=1
-    if ! qd6;then s6x "[WARN] dhcp6c was down while WAN was reachable; restarted." "[ERROR] dhcp6c was down and failed to restart." "$p"
-    elif c6o;then
-        if c6s;then k6d;s6x "[WARN] $C6D drifted; restarted dhcp6c." "[ERROR] Failed to restart dhcp6c after config drift." "$p"
-        else p=1
-        fi
-    else c6s
-    fi
-    exit "$p"
-elif [ $r -eq 1 ];then
+chk;RET=$?
+if [ $RET -eq 0 ];then
+    PDM=0;hff -n;i4s;pdc && PDM=1
+    d6c 1
+    case $? in
+        1) s6x "[WARN] dhcp6c was down while WAN was reachable; restarted." "[ERROR] dhcp6c was down and failed to restart." "$PDM" ;;
+        2) k6d;s6x "[WARN] $C6D drifted; restarted dhcp6c." "[ERROR] Failed to restart dhcp6c after config drift." "$PDM" ;;
+        3) PDM=1 ;;
+    esac
+    exit "$PDM"
+elif [ $RET -eq 1 ];then
     hff -n;i4s
     pdc && exit 1
-    e=0;r6w || e=1;chk;r=$?
-    if [ $r -eq 0 ];then
-        [ $e -eq 0 ] && rok "WAN IPv6 recovered after dhcp6c reset." "dhcp6c reset"
-        pdc;lgm "[ERROR] WAN IPv6 reachable after dhcp6c reset, but dhcp6c failed to restart.";exit 1
+    ERR=0;r6w || ERR=1;chk;RET=$?
+    if [ $RET -eq 0 ];then
+        [ $ERR -eq 0 ] && rok "WAN IPv6 recovered after dhcp6c reset." "dhcp6c reset"
+        f6x "IPv6 reachable" "dhcp6c reset" "dhcp6c failed to restart"
     fi
-    [ $r -eq 1 ] && { pdc || v6w "WAN IPv6 unreachable (IPv4 OK)";exit 1; }
+    [ $RET -eq 1 ] && { pdc || v6w "WAN IPv6 unreachable (IPv4 OK)";exit 1; }
 fi
 IP4=$(hfi ip4)
 ifs down;sleep 5;ifs up;sfc;sleep 45

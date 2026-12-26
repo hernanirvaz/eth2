@@ -14,22 +14,24 @@ BKP='/root/sshd.org'
 NET='sntrup761x25519-sha512@openssh.com'
 PAT='^[[:blank:]]*\$sshconf.*KexAlgorithms'
 LCK='/var/run/patch-sshd.lck'
+RST=''
 [ -f "$SRC" ] || exit 0
 if [ -z "$PSL" ]; then export PSL=1;exec lockf -s -k -t 30 "$LCK" "$0" "$@";fi
 
+atw() { local d="$1" t="${1}.$$";cp -pf "$2" "$t" > $DNL 2>&1 && mv -f "$t" "$d" > $DNL 2>&1 || { rm -f "$t" > $DNL 2>&1;return 1; }; }
 sss() { pfSsh.php playback svc restart sshd > $DNL 2>&1; }
 
 grep -qE "${PAT}.*[[:blank:],](sntrup761x25519-sha512(@openssh\.com)?|mlkem768x25519-sha256)([^[:alnum:]@.-]|$)" "$SRC" && exit 0
 ssh -Q kex 2>$DNL | grep -qx "$NET" || exit 1
 grep -qE "${PAT}[[:blank:]]+" "$SRC" || exit 0
 php -l "$SRC" > $DNL 2>&1 || exit 1
-cp -pf "$SRC" "$BKP" > $DNL 2>&1 || exit 1
+atw "$BKP" "$SRC" || exit 1
 
-r=0
+RST=0
 if sed -i '' -E "/${PAT}/s/(KexAlgorithms[[:blank:]]+)/\1${NET},/" "$SRC" \
   && grep -qE "${PAT}[[:blank:]]+${NET%.*}\.${NET##*.}," "$SRC" \
   && php -l "$SRC" > $DNL 2>&1 \
-  && { r=1;sss; } \
+  && { RST=1;sss; } \
   && grep -Fq "$NET" "$CFG" \
   && sshd -t > $DNL 2>&1 \
   && sshd -T -C user=root,host=localhost,addr=127.0.0.1 2>$DNL \
@@ -37,6 +39,5 @@ if sed -i '' -E "/${PAT}/s/(KexAlgorithms[[:blank:]]+)/\1${NET},/" "$SRC" \
 then
     exit 0
 fi
-t="${SRC}.tmp.$$"
-cp -pf "$BKP" "$t" > $DNL 2>&1 && mv -f "$t" "$SRC" > $DNL 2>&1 || { rm -f "$t" > $DNL 2>&1;cp -pf "$BKP" "$SRC" > $DNL 2>&1; }
-[ "$r" -eq 1 ] && sss;exit 1
+atw "$SRC" "$BKP" || cp -pf "$BKP" "$SRC" > $DNL 2>&1
+[ "$RST" -eq 1 ] && sss;exit 1
