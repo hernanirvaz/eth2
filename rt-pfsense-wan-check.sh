@@ -66,8 +66,9 @@ i4s() { local f o;rdl "$IPF";f=$RDL;o=${f:-$1};i4u "$o" "$f" "$2" "$o"; }
 i4r() { i4s "$IP4" " during recovery"; }
 c6f() { [ -s "$C6S" ] || return 1;cmp -s "$C6S" "$C6D" 2>$DNL && return 0;atw "$C6D" -f "$C6S"; }
 c6o() { [ -s "$C6S" ] && ! cmp -s "$C6S" "$C6D" 2>$DNL; }
-c6m() { php -r 'require_once("/etc/inc/config.inc"); exit(config_get_path("interfaces/wan/adv_dhcp6_config_file_override", null) !== null ? 0 : 10);' > $DNL 2>&1; }
+c6m() { php -r 'require_once("/etc/inc/config.inc"); exit(!empty(config_get_path("interfaces/wan/adv_dhcp6_config_file_override", "")) ? 0 : 10);' > $DNL 2>&1; }
 c6s() { if [ ! -s "$C6S" ];then c6m;[ $? -eq 10 ] || lgm "[WARN] Missing $C6S.";return 1;fi;c6f && return 0;lgm "[WARN] Failed to copy $C6S to $C6D.";return 1; }
+r6o() { if [ -s "$C6S" ];then c6s || return 1;elif [ ! -r "$C6D" ];then c6s;[ -r "$C6D" ] || lgm "[ERROR] Missing $C6D.";return 1;fi;g6p;k6d;ks6;sd6; }
 sd6() {
     if ! c6s && [ -s "$C6S" ];then return 1;fi
     if [ -r "$C6D" ]; then
@@ -96,7 +97,6 @@ p1e() { lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";exit 1; }
 r0x() { local e="$1" m="$2" p="$3" s="dhcp6c failed to restart";[ "$e" -eq 0 ] && rok "$p after $m." "$m";[ "$e" -eq 2 ] && s="failed to update $C6D";f6x "${4:-reachable}" "$m" "$s"; }
 g6p() { G6D=$(hfi ipd);G6L=$(hfi ip5 igc1);G6O=$(hfi ip5 igc3);G6U=$(hfi ip5 "$WAN");G61=$(hfi ipp igc1);G63=$(hfi ipp igc3); }
 ks6() { kpf ::/0 "-i $WAN" "::/56" "$G6D" "$G6L" "$G6O" "$G6U";hfi ipk 6 "$G61" "$G63"; }
-r6o() { g6p;k6d;ks6;sd6; }
 r6w() { local e;r6o;e=$?;[ "$e" -eq 0 ] && sleep 30;return "$e"; }
 r6f() { local d=0;r6w || d=1;fin "$1" "$d"; }
 dtn() {
