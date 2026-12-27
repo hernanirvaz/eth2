@@ -67,12 +67,8 @@ i4s() { local f o;rdl "$IPF";f=$RDL;o=${f:-$1};i4u "$o" "$f" "$2" "$o"; }
 i4r() { i4s "$IP4" " during recovery"; }
 c6f() { [ -s "$C6S" ] || return 1;cmp -s "$C6S" "$C6D" 2>$DNL && return 0;atw "$C6D" -f "$C6S"; }
 c6o() { [ -s "$C6S" ] && ! cmp -s "$C6S" "$C6D" 2>$DNL; }
-c6s() {
-    if [ ! -s "$C6S" ]; then lgm "[WARN] Missing $C6S.";return 1; fi
-    c6f && return 0
-    lgm "[WARN] Failed to copy $C6S to $C6D."
-    return 1
-}
+c6m() { php -r 'require_once("/etc/inc/config.inc"); exit(config_get_path("interfaces/wan/adv_dhcp6_config_file_override", null) !== null ? 0 : 10);' > $DNL 2>&1; }
+c6s() { if [ ! -s "$C6S" ];then c6m;[ $? -eq 10 ] || lgm "[WARN] Missing $C6S.";return 1;fi;c6f && return 0;lgm "[WARN] Failed to copy $C6S to $C6D.";return 1; }
 sd6() {
     if ! c6s && [ -s "$C6S" ]; then return 1; fi
     if [ -r "$C6D" ]; then
