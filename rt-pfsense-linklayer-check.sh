@@ -70,7 +70,7 @@ fmd() {
             lgm "[ERROR] Failed to query interface $i media state."
             continue
         fi
-        printf '%s\n' "$o" | awk "$AW3" || lgm "[ERROR] Interface $i is not at 1000/2500baseT <full-duplex>"
+        printf '%s\n' "$o" | awk "$AW3" || lgm "[ERROR] Interface $i is not at 1000baseT/2500Base-T <full-duplex>"
     done
 }
 w4k() { LLW=1 lockf -s -k -t 0 "$LCW" "$0" -W 2>$DNL || return 0; }
