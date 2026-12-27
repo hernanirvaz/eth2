@@ -14,12 +14,13 @@ F56='func n56(s,r,i,h,a,b,n,m){gsub(/^[ \t]+|[ \t]+$/,"",s);sub("[/%].*","",s);s
 PT1='(cre|upd)ate +a +prefix'
 PT2='remove +a +(site +)?prefix'
 PT3='prefix +timeout +for'
-AWL='BEGIN{c=c!=""?n56(c"::",56):""}/dhcp6c.*('"$PT1|$PT2|$PT3"') +/{k=/'"$PT2|$PT3"'|vltime=0+([^0-9]|$)/;sub(/.*('"$PT1|$PT2|$PT3"') +/,"");if(p=n56($1,56))c=k?(p==c?"":c):(p!="0:0:0:0"?p:c)}END{print c}'
+PTR="$PT2|$PT3"
+PTA="$PT1|$PTR"
+AWL='BEGIN{c=c!=""?n56(c"::",56):""}/dhcp6c.*('"$PTA"') +/{k=/'"$PTR"'|vltime=0+([^0-9]|$)/;sub(/.*('"$PTA"') +/,"");if(p=n56($1,56))c=k?(p==c?"":c):(p!="0:0:0:0"?p:c)}END{print c}'
 AWI='(s=n56($0,r))!=""{print s}'
 P56='BEGIN{p=tolower(p);for(i=1;c=substr(p,++j,1);d>1?v[i]=v[i]*16+d-2:i++)if(!(d=index(":0123456789abcdef",c)))exit;if(i!=4||int(v[1]/8192)!=1)exit;for(k=4;k<57;o[j]=v[j]){j=int((k+15)/16);m=2^(16*j-k);q=int(v[j]/m);o[j]=(q-q%2*2+1)*m;s=sprintf("%x:%x:%x:%x",o[1],o[2],o[3],o[4]);sub(/(:0)+$/,"",s);print s"::/"k++}}'
 I4L='BEGIN{for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if($0~/dhclient/&&match($0,/bound +to +[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/))i=substr($0,RSTART,RLENGTH);close(f);if(i!=""){sub(/.* /,"",i);break}}if(i==""){while((getline<l)>0)if($1=="fixed-address")i=$2;close(l);sub(/;.*/,"",i)}if(i==""){if((getline i<p)>0)close(p);else i=""}if(i=="")i=w;print i;exit}'
-I6G='$1=="inet6"&&$2~/^[23]/&&!/duplicated/{if(!/deprecated|tentative|detached/){f=1;print$2;exit}if(!/deprecated/&&!a)a=$2;if(!d)d=$2}END{if(!f){if(a)print a;else if(d)print d}}'
-I6C='$1=="inet6"&&$2!~/^fe80:/&&!/duplicated/{g=($2~/^[23]/);if(g&&!/deprecated|tentative|detached/){f=1;print$2;exit}if(g&&!/deprecated/&&!a)a=$2;if(g&&!d)d=$2;if(!b)b=$2}END{if(!f){if(a)print a;else if(d)print d;else if(b)print b}}'
+I6A='$1=="inet6"&&$2!~/^fe80:/&&!/duplicated/{g=($2~/^[23]/);if(g&&!/deprecated|tentative|detached/){f=1;print$2;exit}if(g&&!/deprecated/&&!a)a=$2;if(g&&!d)d=$2;if(c&&!b)b=$2}END{if(!f){if(a)print a;else if(d)print d;else if(b)print b}}'
 I6E='$1=="inet6"&&$2~/^fe80:/&&!/duplicated/{print$2;exit}'
 I1T='$3~/G/&&$(NF-($NF~/^[0-9]+$/))==w{if(!a&&$1~/^(default|0\.0\.0\.0(\/0)?)$/&&$2!~/:/)a=$2;if(!b&&$1~/^(default|::\/0)$/&&$2~/:/){sub(/%.*/,"",$2);b=$2}}END{printf "%s %s\n",a?a:"-",b?b:"-"}'
 I2T='BEGIN{l=tolower(w);gsub(/\./,"[.]",l);for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if(match(tolower($0),"new +routers +\\("l"\\): +[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+")){r=substr($0,RSTART,RLENGTH);sub(/.*: +/,"",r)}close(f);if(r!=""){print r;exit}};exit}'
@@ -35,9 +36,10 @@ ifo() { ifconfig "$1" 2>$DNL | sed -E 's/^[[:blank:]]+/  * /;s/^[^[:blank:]]/* &
 nst() { netstat -rn 2>$DNL | sed -E 's%^[[:blank:]]*([^ ]+) +([^ ]+) +([^ ]+) +([^ ]+).*$%| \1 | \2 | \3 | \4 |%' 2>$DNL; }
 i4c() { ifconfig "$WAN" inet 2>$DNL | awk '$1=="inet"&&$2!="0.0.0.0"{print$2;exit}' 2>$DNL; }
 i4l() { glg; awk -v l="/var/db/dhclient.leases.$WAN" -v p="/var/db/${WAN}_ip" -v w="$WIP" "$I4L" $LOG 2>$DNL; }
-i6g() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6G" 2>$DNL; }
-i6c() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6C" 2>$DNL; }
-i6e() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk "$I6E" 2>$DNL | n6p 5..8; }
+if6() { ifconfig "${1:-$LAN}" inet6 2>$DNL | awk -v c="${3:-0}" "$2" 2>$DNL; }
+i6g() { if6 "$1" "$I6A"; }
+i6c() { if6 "$1" "$I6A" 1; }
+i6e() { if6 "$1" "$I6E" | n6p 5..8; }
 i6l() {
     local c='' p='';glg
     [ -f "$PD6" ] && IFS= read -r c < "$PD6" 2>$DNL

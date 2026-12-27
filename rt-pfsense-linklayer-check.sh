@@ -47,29 +47,18 @@ case "$MPD" in [23]*) while case "$MPD" in *:0) MPD=${MPD%:0};; *) false;; esac;
 ARP="$(arp -an 2>$DNL)"
 [ -n "$MPD" ] && NDP="$(ndp -an 2>$DNL)" || NDP=''
 
-far() {
-    local o k=0
-    for o in $(printf '%s\n' "$ARP" | awk -v i="$1" -v m="$2" "$AW2"); do
-        [ "$o" = OK ] && k=1 || arp -d "$o" > $DNL 2>&1
+snb() {
+    local c="$1" f="$2" t="$3" w="$4" l="$5" i="$6" m="$7" h="$8" o k=0
+    for o in $(printf '%s\n' "$t" | awk -v i="$i" -v m="$m" "$w"); do
+        [ "$o" = OK ] && k=1 || "$c" -d "$o" > $DNL 2>&1
     done
-    [ "$k" -eq 1 ] || arp -S "$1" "$2" > $DNL 2>&1 || lgm "[ERROR] Failed to set IPv4 ARP for $3: $1 -> $2"
+    [ "$k" -eq 1 ] || "$c" "$f" "$i" "$m" > $DNL 2>&1 || { [ "$c" = ndp ] && { ndp -d "$i" > $DNL 2>&1;ndp -s "$i" "$m" > $DNL 2>&1; }; } || lgm "[ERROR] Failed to set $l for $h: $i -> $m"
 }
-fnd() {
-    local o k=0
-    [ -n "$MPD" ] || return 0
-    for o in $(printf '%s\n' "$NDP" | awk -v i="$1" -v m="$2" "$AW1"); do
-        [ "$o" = OK ] && k=1 || ndp -d "$o" > $DNL 2>&1
-    done
-    [ "$k" -eq 1 ] || ndp -s "$1" "$2" > $DNL 2>&1 || { ndp -d "$1" > $DNL 2>&1;ndp -s "$1" "$2" > $DNL 2>&1; } || lgm "[ERROR] Failed to set IPv6 NDP for $3: $1 -> $2"
-}
-bnd() { far "$1" "$3" "$4";fnd "$MPD::$2" "$3" "$4"; }
+bnd() { snb arp -S "$ARP" "$AW2" "IPv4 ARP" "$1" "$3" "$4";[ -z "$MPD" ] || snb ndp -s "$NDP" "$AW1" "IPv6 NDP" "$MPD::$2" "$3" "$4"; }
 fmd() {
     local i o
     for i; do
-        if ! o=$(ifconfig "$i" 2>$DNL); then
-            lgm "[ERROR] Failed to query interface $i media state."
-            continue
-        fi
+        if ! o=$(ifconfig "$i" 2>$DNL);then lgm "[ERROR] Failed to query interface $i media state.";continue;fi
         printf '%s\n' "$o" | awk "$AW3" || lgm "[ERROR] Interface $i is not at 1000baseT/2500Base-T <full-duplex>"
     done
 }
