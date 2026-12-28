@@ -46,9 +46,9 @@ sfc() { rcm "[ERROR] Failed to reset flow control." hff 0; }
 sfn() { rcm "[ERROR] Failed to reset flow control (${*:-0 1 2 3})." hff -n "$@"; }
 ifs() { rcm "[ERROR] Failed to bring $WAN $1." ifconfig "$WAN" "$1"; }
 kpf() {
-    local n="$1" f="$2" x="$3" a s=' ' t;shift 3
+    local n="$1" f="$2" x="$3" e="$4" a s=' ' t;shift 4
     for a; do
-        [ -n "$a" ] && [ "$a" != "0.0.0.0" ] || continue
+        [ -n "$a" ] && [ "$a" != "0.0.0.0" ] && [ "$a" != "$e" ] || continue
         case "$s" in *" $a "*) continue ;; esac
         s="$s$a ";t="${a}${x}"
         pfctl -q $f         -k "$t" > $DNL 2>&1
@@ -59,7 +59,7 @@ k4i() { kpf 0.0.0.0/0 "" "" "$@"; }
 i4u() {
     local c o="$1" f="$2" m="$3";shift 3;c=$(hfi ipw);[ -n "$c" ] || return 0
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
-        k4i "$@";hfi ipk 4;lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states."
+        k4i "$c" "$@";hfi ipk 4;lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states."
     fi
     [ "$c" = "$f" ] || swp "$IPF" "$c"
 }
@@ -97,12 +97,12 @@ rok() { pdc && { lgm "[WARN] WAN IPv4 recovered after ${2:-$1} (IPv6 PD mismatch
 p1e() { lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";exit 1; }
 r0x() { local e="$1" m="$2" p="$3" s="dhcp6c failed to restart";[ "$e" -eq 0 ] && rok "$p after $m." "$m";[ "$e" -eq 2 ] && s="failed to update $C6D";f6x "${4:-reachable}" "$m" "$s"; }
 g6p() { G6D=$(hfi ipd);G6L=$(hfi ip5 igc1);G6O=$(hfi ip5 igc3);G6U=$(hfi ip5 "$WAN");G61=$(hfi ipp igc1);G63=$(hfi ipp igc3); }
-ks6() { kpf ::/0 "-i $WAN" "::/56" "$G6D" "$G6L" "$G6O" "$G6U";hfi ipk 6 "$G61" "$G63"; }
+ks6() { kpf ::/0 "-i $WAN" "::/56" "" "$G6D" "$G6L" "$G6O" "$G6U";hfi ipk 6 "$G61" "$G63"; }
 r6w() { local e;r6o;e=$?;[ "$e" -eq 0 ] && sleep 30;return "$e"; }
 r6f() { local d;r6w;d=$?;fin "$1" "$d"; }
 dtn() {
     local j p i f;p="/var/run/dhclient.${WAN}.pid"
-    i=$(hfi ip4);rdl "$IPF";f=$RDL;g6p;kdq 15 dhclient;k6d;kdf dhclient "$p";arp -d -i "$WAN" -a > $DNL 2>&1;k4i "$i" "$IP4" "$f";ks6;hfi ipk 4;c6f;rcm "[ERROR] pfSctl interface reload wan failed." pfSctl -c "interface reload wan"
+    i=$(hfi ip4);rdl "$IPF";f=$RDL;g6p;kdq 15 dhclient;k6d;kdf dhclient "$p";arp -d -i "$WAN" -a > $DNL 2>&1;k4i "" "$i" "$IP4" "$f";ks6;hfi ipk 4;c6f;rcm "[ERROR] pfSctl interface reload wan failed." pfSctl -c "interface reload wan"
     wtl 1 30 n4p "$p";wtl 1 65 y4p "$p";i4u "${f:-${IP4:-$i}}" "$f" " during daemon reset" "$i" "$IP4" "$f"
     if [ -s "$p" ] && qp6 "$p";then
         qd6 || { c6f;wtl 1 15 qn6; };if qn6;then sd6;else r6c;fi
