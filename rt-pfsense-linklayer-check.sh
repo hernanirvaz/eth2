@@ -51,7 +51,7 @@ ARP="$(arp -an 2>$DNL)"
 snb() {
     local c="$1" f="$2" t="$3" w="$4" l="$5" i="$6" m="$7" h="$8" o k=0
     for o in $(printf '%s\n' "$t" | awk -v i="$i" -v m="$m" "$w"); do
-        [ "$o" = OK ] && k=1 || "$c" -d "$o" > $DNL 2>&1
+        [ "$o" = OK ] && k=1 || [ "$o" = "$i" ] || "$c" -d "$o" > $DNL 2>&1
     done
     [ "$k" -eq 1 ] || "$c" "$f" "$i" "$m" > $DNL 2>&1 || { [ "$c" = ndp ] && { ndp -d "$i" > $DNL 2>&1;ndp -s "$i" "$m" > $DNL 2>&1; }; } || lgm "[ERROR] Failed to set $l for $h: $i -> $m"
 }

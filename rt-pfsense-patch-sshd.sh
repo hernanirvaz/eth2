@@ -22,6 +22,8 @@ TMP="${SRC}.$$"
 RST=''
 [ -f "$SRC" ] || exit 0
 if [ -z "$PSL" ]; then export PSL=1;exec lockf -s -k -t 30 "$LCK" "$0" "$@";fi
+trap 'rm -f "$TMP" > $DNL 2>&1' EXIT
+trap 'exit 1' INT TERM HUP
 
 atw() { local d="$1" t="${1}.$$";cp -pf "$2" "$t" > $DNL 2>&1 && mv -f "$t" "$d" > $DNL 2>&1 || { rm -f "$t" > $DNL 2>&1;return 1; }; }
 phl() { php -l "$1" > $DNL 2>&1; }
