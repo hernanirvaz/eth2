@@ -24,6 +24,7 @@ rdl() { RDL='';[ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ] && IFS= read -r RDL < "
 wtl() { local s="$1" m="$2" w=0;shift 2;while "$@" && [ "$w" -lt "$m" ];do sleep "$s";w=$((w + 1));done; }
 lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
 atw() { local d="$1" t="${1}.$$";shift;if [ "$1" = "-f" ];then cp -f "$2" "$t" > $DNL 2>&1;else printf '%s\n' "$1" > "$t" 2>$DNL;fi;if [ $? -eq 0 ] && mv -f "$t" "$d" > $DNL 2>&1;then return 0;fi;rm -f "$t" > $DNL 2>&1;return 1; }
+swp() { atw "$1" "$2" || lgm "[ERROR] Failed to write $1."; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
 hff() { /root/rt-pfsense-igc-fc.sh "$@"; }
 pig() { ping -n -c "$2" -o -W 1000 "$1" > $DNL 2>&1; }
@@ -60,7 +61,7 @@ i4u() {
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
         k4i "$@";hfi ipk 4;lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states."
     fi
-    [ "$c" = "$f" ] || atw "$IPF" "$c"
+    [ "$c" = "$f" ] || swp "$IPF" "$c"
 }
 i4s() { local f o;rdl "$IPF";f=$RDL;o=${f:-$1};i4u "$o" "$f" "$2" "$o"; }
 i4r() { i4s "$IP4" " during recovery"; }
@@ -68,11 +69,11 @@ c6f() { [ -s "$C6S" ] || return 1;cmp -s "$C6S" "$C6D" 2>$DNL && return 0;atw "$
 c6o() { [ -s "$C6S" ] && ! cmp -s "$C6S" "$C6D" 2>$DNL; }
 c6m() { php -r 'require_once("/etc/inc/config.inc"); exit(!empty(config_get_path("interfaces/wan/adv_dhcp6_config_file_override", "")) ? 0 : 10);' > $DNL 2>&1; }
 c6s() { if [ ! -s "$C6S" ];then c6m;[ $? -eq 10 ] || lgm "[WARN] Missing $C6S.";return 1;fi;c6f && return 0;lgm "[WARN] Failed to copy $C6S to $C6D.";return 1; }
-r6o() { if [ -s "$C6S" ];then c6s || return 1;elif [ ! -r "$C6D" ];then c6s;[ -r "$C6D" ] || lgm "[ERROR] Missing $C6D.";return 1;fi;g6p;k6d;ks6;sd6; }
+r6o() { if [ -s "$C6S" ];then c6s || return 2;elif [ ! -r "$C6D" ];then c6s;[ -r "$C6D" ] || lgm "[ERROR] Missing $C6D.";return 1;fi;g6p;k6d;ks6;sd6; }
 sd6() {
-    if ! c6s && [ -s "$C6S" ];then return 1;fi
+    if ! c6s && [ -s "$C6S" ];then return 2;fi
     if [ -r "$C6D" ]; then
-        dhcp6c -D -n -c "$C6D" -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1
+        dhcp6c -D -n -c "$C6D" -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1 || return 1
     else
         lgm "[ERROR] Missing $C6D.";return 1
     fi
@@ -90,7 +91,7 @@ f6x() { pdc;lgm "[ERROR] WAN $1 after $2, but $3.";exit 1; }
 kdq() { killall "-$1" "$2" > $DNL 2>&1; }
 kdf() { local d="$1";shift;wtl 0.2 20 pgrep -qx "$d";pgrep -qx "$d" && killall -9 "$d" > $DNL 2>&1;rm -f "$@" > $DNL 2>&1; }
 k6d() { kdq USR1 dhcp6c;kdf dhcp6c /var/run/dhcp6c*.pid; }
-r6c() { d6c;[ $? -eq 2 ] || return 1;k6d;sd6;return 0; }
+r6c() { d6c;[ $? -eq 2 ] || return 1;k6d;sd6; }
 cpd() { [ -f "$PDF" ] && rm -f "$PDF" 2>$DNL; }
 rok() { pdc && { lgm "[WARN] WAN IPv4 recovered after ${2:-$1} (IPv6 PD mismatch).";exit 1; };lgm "$1";exit 0; }
 p1e() { lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD changed).";exit 1; }
@@ -98,7 +99,7 @@ r0x() { local e="$1" m="$2" p="$3" s="dhcp6c failed to restart";[ "$e" -eq 0 ] &
 g6p() { G6D=$(hfi ipd);G6L=$(hfi ip5 igc1);G6O=$(hfi ip5 igc3);G6U=$(hfi ip5 "$WAN");G61=$(hfi ipp igc1);G63=$(hfi ipp igc3); }
 ks6() { kpf ::/0 "-i $WAN" "::/56" "$G6D" "$G6L" "$G6O" "$G6U";hfi ipk 6 "$G61" "$G63"; }
 r6w() { local e;r6o;e=$?;[ "$e" -eq 0 ] && sleep 30;return "$e"; }
-r6f() { local d=0;r6w || d=1;fin "$1" "$d"; }
+r6f() { local d;r6w;d=$?;fin "$1" "$d"; }
 dtn() {
     local j p i f;p="/var/run/dhclient.${WAN}.pid"
     i=$(hfi ip4);rdl "$IPF";f=$RDL;g6p;kdq 15 dhclient;k6d;kdf dhclient "$p";arp -d -i "$WAN" -a > $DNL 2>&1;k4i "$i" "$IP4" "$f";ks6;hfi ipk 4;c6f;rcm "[ERROR] pfSctl interface reload wan failed." pfSctl -c "interface reload wan"
@@ -137,7 +138,7 @@ pdc() {
     else
         return 1
     fi
-    rdl "$PDF";f=$RDL;n=$(date +%s);if [ "$k" != "$f" ] || [ $((n - $(stf %m "$PDF"))) -ge 86400 ]; then atw "$PDF" "$k";lgm "$m";fi;return 0
+    rdl "$PDF";f=$RDL;n=$(date +%s);if [ "$k" != "$f" ] || [ $((n - $(stf %m "$PDF"))) -ge 86400 ]; then swp "$PDF" "$k";lgm "$m";fi;return 0
 }
 v6w() {
     local d g s
@@ -160,12 +161,12 @@ fin() {
     elif [ $r -eq 0 ];then
         d6c 1
         case $? in
-            1) sd6 && d=0 || d=1 ;;
+            1) sd6;d=$? ;;
             2) f=1 ;;
             3) d=2 ;;
         esac
     fi
-    [ $f -eq 1 ] && { i4r;r6w && d=0 || d=1;chk;r=$?; }
+    [ $f -eq 1 ] && { i4r;r6w;d=$?;chk;r=$?; }
     [ $r -lt 2 ] && i4r
     [ $r -eq 0 ] && r0x "$d" "$1" "WAN recovered"
     if [ $r -eq 1 ];then if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then p1e "$1";fi;v6w "WAN IPv4 recovered after $1 (IPv6 unreachable)";exit 1;fi
@@ -198,7 +199,7 @@ if [ $RET -eq 0 ];then
     esac
     exit "$PDM"
 elif [ $RET -eq 1 ];then
-    sfn;i4s;pdc && exit 1;ERR=0;r6w || ERR=1;chk;RET=$?
+    sfn;i4s;pdc && exit 1;r6w;ERR=$?;chk;RET=$?
     [ $RET -eq 0 ] && r0x "$ERR" "dhcp6c reset" "WAN IPv6 recovered" "IPv6 reachable"
     [ $RET -eq 1 ] && { pdc || v6w "WAN IPv6 unreachable (IPv4 OK)";exit 1; }
 fi

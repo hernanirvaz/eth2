@@ -9,7 +9,7 @@ WAN="igc0"
 LAN="igc1"
 WIP='82.155.244.204'
 PD6="/var/run/rt-pfsense-pd.$WAN"
-LOG='';SYL=''
+LOG='';SYL='';RFL=''
 F56='func n56(s,r,i,h,a,b,n,m){gsub(/^[ \t]+|[ \t]+$/,"",s);sub("[/%].*","",s);s=tolower(s);if(s!~/^[0-9a-f:]+$/||s~/:::|^:[^:]|[^:]:$|^:$/||split(s,h,"::")>2)return"";if(index(s,"::")){n=h[1]==""?0:split(h[1],a,":");m=h[2]==""?0:split(h[2],b,":");if(n+m>7)return"";for(i=1;i<=8;i++)h[i]=i<=n?a[i]:(i>8-m?b[i-(8-m)]:"0")}else if(split(s,h,":")!=8)return"";for(i=8;i;sub(/^$/,0,h[i--])){if(length(h[i])>4)return"";sub(/^0+/,"",h[i])}if(r=="56")h[4]=(i=length(h[4]))<3?0:substr(h[4],1,i>3?2:1)"00";if(r=="1..8")return h[1]":"h[2]":"h[3]":"h[4]":"h[5]":"h[6]":"h[7]":"h[8];i=r=="5..8"?5:1;return h[i]":"h[i+1]":"h[i+2]":"h[i+3]}'
 PT1='(cre|upd)ate +a +prefix'
 PT2='remove +a +(site +)?prefix'
@@ -28,6 +28,7 @@ I3T='$1=="lease"{i=""}$1=="option"&&$2=="routers"{i=$3}END{sub(/[,;].*/,"",i);if
 I4T='BEGIN{q=w;gsub(/\./,"[.]",q);for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if($0~"Received RA specifying route [^[:space:]]+ for interface .*\\("q"\\)"){r=$0;sub(/.*Received RA specifying route /,"",r);sub(/[ \t].*/,"",r)}close(f);if(r!=""){sub(/^\[/,"",r);sub(/%.*/,"",r);sub(/\]$/,"",r);print r;exit}};exit}'
 
 atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" > "$t" 2>$DNL && mv -f "$t" "$d" > $DNL 2>&1 || { rm -f "$t" > $DNL 2>&1;return 1; }; }
+rfl() { RFL='';[ -f "$1" ] && { IFS= read -r RFL < "$1" 2>$DNL || [ -n "$RFL" ]; }; }
 lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' 2>$DNL | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
 glg() { [ -n "$LOG" ] || LOG="$DNL $(lgl /var/log/dhcpd.log)"; }
 gsy() { [ -n "$SYL" ] || SYL="$DNL $(lgl /var/log/system.log)"; }
@@ -42,7 +43,7 @@ i6c() { if6 "$1" "$I6A" 1; }
 i6e() { if6 "$1" "$I6E" | n6p 5..8; }
 i6l() {
     local c='' p='';glg
-    [ -f "$PD6" ] && IFS= read -r c < "$PD6" 2>$DNL
+    rfl "$PD6" && c=$RFL
     if ! p=$(awk -v c="$c" "$F56$AWL" $LOG 2>$DNL); then
         [ -n "$c" ] && printf '%s\n' "$c"
         return 1
@@ -67,10 +68,10 @@ ipg() {
     a=$1; b=$2; [ "$a" = - ] && a=''; [ "$b" = - ] && b=''
     c=$(awk -v w="$WAN" "$I2T" $LOG 2>$DNL)
     [ -z "$c" ] && [ -f "/var/db/dhclient.leases.$WAN" ] && c=$(awk "$I3T" "/var/db/dhclient.leases.$WAN" 2>$DNL)
-    [ -z "$c" ] && [ -f "/tmp/${WAN}_router" ] && IFS= read -r c < "/tmp/${WAN}_router" 2>$DNL
+    [ -z "$c" ] && rfl "/tmp/${WAN}_router" && c=$RFL
     d=$(awk -v w="$WAN" "$I4T" $SYL 2>$DNL)
     [ -z "$d" ] && d=$(ndp -r 2>$DNL | awk -v w="$WAN" '$2=="if="w","{sub(/%.*/,"",$1);print$1;exit}' 2>$DNL)
-    [ -z "$d" ] && [ -f "/tmp/${WAN}_routerv6" ] && IFS= read -r d < "/tmp/${WAN}_routerv6" 2>$DNL && d=${d%%\%*}
+    [ -z "$d" ] && rfl "/tmp/${WAN}_routerv6" && d=${RFL%%\%*}
     x=$(printf '%s\n' "$b" | n6p 1..8); y=$(printf '%s\n' "$d" | n6p 1..8)
     printf 'Gateways netstat\tIPv4:\t%s\tIPv6:\t%s\nGateways logs/ndp\tLGv4:\t%s\tLGv6:\t%s ' "$a" "$b" "$c" "$d"
     okm "$a" "$c" "$x" "$y"

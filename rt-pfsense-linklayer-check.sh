@@ -23,6 +23,7 @@ lck() { [ ! -f "$LCW" ] || lockf -s -k -t 0 "$LCW" true 2>$DNL; }
 stf() { stat -f "$1" "$2" 2>$DNL || echo 0; }
 lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
 atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" > "$t" 2>$DNL && mv -f "$t" "$d" > $DNL 2>&1 || { rm -f "$t" > $DNL 2>&1;return 1; }; }
+sip() { atw "$IPF" "$CUR" || lgm "[ERROR] Failed to write $IPF."; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
 hff() { /root/rt-pfsense-igc-fc.sh "$@" > $DNL 2>&1; }
 
@@ -30,13 +31,13 @@ if [ "$1" = "-W" ]; then
     if [ -z "$LLW" ]; then export LLW=1;exec lockf -s -k -t 0 "$LCW" "$0" -W 2>$DNL;fi
     CUR=$(hfi ipw);[ -n "$CUR" ] || exit 0
     [ -s "$IPF" ] && IFS= read -r OLD < "$IPF" 2>$DNL
-    [ -z "$OLD" ] && { atw "$IPF" "$CUR";OLD=$CUR; }
+    [ -z "$OLD" ] && { sip;OLD=$CUR; }
     if [ "$CUR" != "$OLD" ]; then
         if [ "$OLD" != "0.0.0.0" ]; then
             pfctl -q              -k "$OLD" > $DNL 2>&1
             pfctl -q -k 0.0.0.0/0 -k "$OLD" > $DNL 2>&1
         fi
-        hfi ipk 4;atw "$IPF" "$CUR"
+        hfi ipk 4;sip
         lgm "[WARN] WAN IPv4 changed ($OLD -> $CUR); purged orphaned IPv4 WAN states."
     fi
     exit 0
