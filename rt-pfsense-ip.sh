@@ -27,7 +27,7 @@ I2T='BEGIN{l=tolower(w);gsub(/\./,"[.]",l);for(k=ARGC;--k>1;){f=ARGV[k];while((g
 I3T='$1=="lease"{i=""}$1=="option"&&$2=="routers"{i=$3}END{sub(/[,;].*/,"",i);if(i)print i}'
 I4T='BEGIN{q=w;gsub(/\./,"[.]",q);for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if($0~"Received RA specifying route [^[:space:]]+ for interface .*\\("q"\\)"){r=$0;sub(/.*Received RA specifying route /,"",r);sub(/[ \t].*/,"",r)}close(f);if(r!=""){sub(/^\[/,"",r);sub(/%.*/,"",r);sub(/\]$/,"",r);print r;exit}};exit}'
 
-atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" > "$t" 2>$DNL && mv -f "$t" "$d" > $DNL 2>&1 || { rm -f "$t" > $DNL 2>&1;return 1; }; }
+atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" 2>$DNL > "$t" && mv -f "$t" "$d" > $DNL 2>&1 || { rm -f "$t" > $DNL 2>&1;return 1; }; }
 rfl() { RFL='';[ -f "$1" ] && { IFS= read -r RFL < "$1" 2>$DNL || [ -n "$RFL" ]; }; }
 lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' 2>$DNL | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
 glg() { [ -n "$LOG" ] || LOG="$DNL $(lgl /var/log/dhcpd.log)"; }

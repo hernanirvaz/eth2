@@ -23,7 +23,7 @@ stf() { stat -f "$1" "$2" 2>$DNL || echo 0; }
 rdl() { RDL='';[ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ] && IFS= read -r RDL < "$1" 2>$DNL; }
 wtl() { local s="$1" m="$2" w=0;shift 2;while "$@" && [ "$w" -lt "$m" ];do sleep "$s";w=$((w + 1));done; }
 lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
-atw() { local d="$1" t="${1}.$$";shift;if [ "$1" = "-f" ];then cp -f "$2" "$t" > $DNL 2>&1;else printf '%s\n' "$1" > "$t" 2>$DNL;fi;if [ $? -eq 0 ] && mv -f "$t" "$d" > $DNL 2>&1;then return 0;fi;rm -f "$t" > $DNL 2>&1;return 1; }
+atw() { local d="$1" t="${1}.$$";shift;if [ "$1" = "-f" ];then cp -f "$2" "$t" > $DNL 2>&1;else printf '%s\n' "$1" 2>$DNL > "$t";fi;if [ $? -eq 0 ] && mv -f "$t" "$d" > $DNL 2>&1;then return 0;fi;rm -f "$t" > $DNL 2>&1;return 1; }
 swp() { atw "$1" "$2" || lgm "[ERROR] Failed to write $1."; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
 hff() { /root/rt-pfsense-igc-fc.sh "$@"; }
