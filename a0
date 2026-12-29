@@ -16,7 +16,7 @@ dkcn='arrdata'
 dkcd="$dkcr/$dkcn"
 dkcc="/home/$meeu/arr/docker-compose.yml"
 netv='2.3.0';netc='8b187c8c'
-ligv='v8.3.3'
+ligv='v9.0.0'
 mevv='v1.12.0'
 golv='go1.27.4'
 sdcv='v2.8.0';sdcc='948d3fc'
@@ -272,7 +272,8 @@ function pfh {
 PFSRB\t\t\tpfSense reboot
 $i
 fw[qsla]\t\tFirewall show Queues/Schedulers/Limiters
-dib\t\t\tDirect Interface Binding Rules
+dia\t\t\tDirect Interface Binding Rules
+dib\t\t\tDirect Interface Binding Rules (without labels)
 {eo}pc\t\t\tExternal/Outbound peer connections
 fcs\t\t\tShow igc[0-3] flow control
 dsk\t\t\tshow disk usage
@@ -285,7 +286,7 @@ frl\t\t\tFilter Reloads"
 }
 function pc1 { echo "pfctl -ss | $1 | $3 | tail -n 1 | $4;pfctl -ss | $2 | $3 | tail -n 2 | $4"; }
 function pfs { 
-  local s=hrv-protectli;local i=${1:0:2};local r=${1:2}
+  local s=hrv-protectli i=${1:0:2} r=${1:2} z="pfctl -vvsr | grep 'USER_RULE'"
   local p="ipfw pipe show|sed 'N;N;s%\n% %g;s%  *% %g'"
   local y="awk '/^BKT/{print \$0, \"avg_val\";next} \$1 ~ /^[0-9]+$/ && \$2 ~ /^ip$/ {avg = (\$5 > 0) ? sprintf(\"%.0f\", \$6 / \$5) : 0; print \$0, avg; next} {print}'"
   local z="awk '/^[0-9]+:/{l=\$0;getline;l=l\" \"\$0;getline;l=l\" \"\$0;gsub(/ +/,\" \",l);print l;next} /^BKT/{print \$0, \"avg_bulk/Drp%\";next} \$1 ~ /^[0-9]+$/ && NF >= 9 {avg = (\$5 > 0) ? sprintf(\"%.0f\", \$6 / \$5) : 0; drp = (\$5 > 0) ? sprintf(\"%.6f%%\", \$9 / \$5 * 100) : 0; print \$0, avg, drp; next} {print}'"
@@ -322,7 +323,8 @@ function pfs {
           ;$(pc1 "$b1" "$b2" "$i6" "$a")"
   if   [[ $1 = PFSRB ]];then msh -q $s "/etc/rc.reboot"
   elif [[ $i = fw    ]];then shift;if [[ $r = q ]];then i="ipfw queue show|$y";elif [[ $r = l ]];then i="$p";elif [[ $r = s ]];then i="$c";else i=;fi;[[ $i ]] || i="echo 'Limiters:';$p|$b;echo 'Schedulers:';$c|$b;echo 'Queues:';ipfw queue show|$y|$b";msh -q $s "$i"
-  elif [[ $1 = dib   ]];then msh -q $s "pfctl -vvsr | grep 'USER_RULE' | sed -E 's% label .* label [^ ]+ ridentifier +[0-9]+% %;s%^%  %'"
+  elif [[ $1 = dia   ]];then msh -q $s "$z"
+  elif [[ $1 = dib   ]];then msh -q $s "$z | sed -E 's% label .* label [^ ]+ ridentifier +[0-9]+% %;s%^%  %'"
   elif [[ $1 = epc   ]];then msh -q $s "$d"
   elif [[ $1 = opc   ]];then msh -q $s "$m"
   elif [[ $1 = fcs   ]];then msh -q $s "/root/rt-pfsense-igc-fc-show.sh"
