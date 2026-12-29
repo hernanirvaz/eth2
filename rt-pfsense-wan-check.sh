@@ -105,7 +105,7 @@ dtn() {
     i=$(hfi ip4);rdl "$IPF";f=$RDL;g6p;kdq 15 dhclient;k6d;kdf dhclient "$p";arp -d -i "$WAN" -a > $DNL 2>&1;k4i "" "$i" "$IP4" "$f";ks6;hfi ipk 4;c6f;rcm "[ERROR] pfSctl interface reload wan failed." pfSctl -c "interface reload wan"
     wtl 1 30 n4p "$p";wtl 1 65 y4p "$p";i4u "${f:-${IP4:-$i}}" "$f" " during daemon reset" "$i" "$IP4" "$f"
     if [ -s "$p" ] && qp6 "$p";then
-        qd6 || { c6f;wtl 1 15 qn6; };if qn6;then sd6;else r6c;fi
+        qd6 || wtl 1 15 qn6;if qn6;then sd6;else r6c;fi
     fi
     if t46;then sfc;j=$?;else j=1;lgm "[ERROR] Failed to start WAN daemons (dhclient/dhcp6c) on $WAN within timeout.";fi;return "$j"
 }
@@ -153,7 +153,7 @@ fin() {
             d6c
             case $? in
                 1|2) f=1 ;;
-                3) p=2;lgm "[ERROR] WAN IPv4 recovered after $1, but failed to update $C6D." ;;
+                3) p=2;d=2 ;;
                 *) p=2 ;;
             esac
         else p=2
@@ -169,7 +169,12 @@ fin() {
     [ $f -eq 1 ] && { i4r;r6w;d=$?;chk;r=$?; }
     [ $r -lt 2 ] && i4r
     [ $r -eq 0 ] && r0x "$d" "$1" "WAN recovered"
-    if [ $r -eq 1 ];then if [ $p -eq 1 ] || { [ $p -eq 0 ] && pdc; };then p1e "$1";fi;v6w "WAN IPv4 recovered after $1 (IPv6 unreachable)";exit 1;fi
+    if [ $r -eq 1 ];then
+        [ $p -eq 0 ] && pdc && p=1
+        [ "$d" -eq 2 ] && lgm "[ERROR] WAN IPv4 recovered after $1, but failed to update $C6D."
+        [ $p -eq 1 ] && p1e "$1"
+        v6w "WAN IPv4 recovered after $1 (IPv6 unreachable)";exit 1
+    fi
 }
 ckr() {
     local m="$1" r p=0;shift;sfn "$@";chk;r=$?;[ $r -lt 2 ] || return 2;i4r

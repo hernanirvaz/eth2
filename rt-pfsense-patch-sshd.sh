@@ -47,9 +47,8 @@ if cp -pf "$SRC" "$TMP" > $DNL 2>&1 \
   && sed -i '' -E "/${PAT}/s/(KexAlgorithms[[:blank:]]+)/\1${NET},/" "$TMP" \
   && grep -qE "${PAT}[[:blank:]]+${ESC}," "$TMP" \
   && phl "$TMP" \
-  && mv -f "$TMP" "$SRC" > $DNL 2>&1
+  && { RST=1;mv -f "$TMP" "$SRC" > $DNL 2>&1 || { RST=0;false; }; }
 then
-    RST=1
     if sss \
       && grep -Fq "$NET" "$CFG" \
       && sshd -t > $DNL 2>&1 \
