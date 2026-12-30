@@ -82,7 +82,7 @@ ipg() {
     okm "$a" "$c" "$x" "$d"
 }
 ksw() {
-    local m c n i a b p l d k x y e=0
+    local m c n i a b p l d k x y r e=0
     m="${1:-4}"; x="$2"; y="$3"; d='-'
     case "$m" in *4*)
         for c in 0.0.0.0/2 64.0.0.0/3 96.0.0.0/4 112.0.0.0/5 120.0.0.0/6 \
@@ -98,11 +98,12 @@ ksw() {
     case "$m" in *6*)
         p=''; l=''
         for n in "igc1 $x" "igc3 $y"; do
-            set -- $n; i=$1; a=${2:-$(i6p "$i")}; k=64
+            set -- $n; i=$1; a=${2:-$(i6p "$i")}; k=64; r='1..4'
             if [ -n "$a" ]; then
+                case "$a" in */56) k=56; r='56' ;; esac
                 a=${a%%\%*}; a=${a%%/*}
                 case "$a" in *::*|*:*:*:*:*:*:*:*) ;; *) a="${a}::" ;; esac
-                a=$(printf '%s\n' "$a" | n6p 1..4)
+                a=$(printf '%s\n' "$a" | n6p "$r")
             fi
             [ -n "$a" ] || { [ "$d" = - ] && d=$(i6l); a=$d; k=56; }
             [ -n "$a" ] || continue
@@ -127,7 +128,7 @@ ipz() { printf '%b\n' "ip{465pdcrngsawkz}
 \t\t\tInterface igc{0,1} current media (s)peed
 \t\t\t(a)ll igc{0,1,2,3} configuration & routing tables
 \t\t\t(w)orking IPv4 currently on igc0
-\t\t\t(k)ill WAN-transit IPv4/IPv6 states on igc[13] [4|6|46] [igc1_PD64 [igc3_PD64]] (bare 4-hextet /64 or CIDR; FOR INTERNAL USE ONLY)"
+\t\t\t(k)ill WAN-transit IPv4/IPv6 states on igc[13] [4|6|46] [igc1_PD [igc3_PD]] (bare 4-hextet /64 or /56|/64 CIDR; FOR INTERNAL USE ONLY)"
 }
 
 case "${1:-nada}" in

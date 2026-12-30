@@ -13,7 +13,7 @@ LOG="/root/lkl-check.log"
 WAN="igc0"
 LAN="igc1"
 IPF="/tmp/rt-pfsense-ip4.$WAN"
-AW1='BEGIN{m=tolower(m)}$3==n&&$1!~/^fe80:/{if($4=="permanent"&&$1==i&&tolower($2)==m)f=1;else if(($4=="permanent"&&tolower($2)==m)||$1==i)print$1}END{if(f)print"OK"}'
+AW1='BEGIN{m=tolower(m)}$3==n&&$1~/^[23]/{if($4=="permanent"&&$1==i&&tolower($2)==m)f=1;else if(($4=="permanent"&&tolower($2)==m)||$1==i)print$1}END{if(f)print"OK"}'
 AW2='BEGIN{m=tolower(m)}$6==n{if($7=="permanent"&&$2=="("i")"&&tolower($4)==m)f=1;else if(($7=="permanent"&&tolower($4)==m)||$2=="("i")"){gsub(/[()]/,"",$2);print$2}}END{if(f)print"OK"}'
 AW3='/status: active/{a=1}/(1000baseT|2500Base-T) <full-duplex/{g=1}END{exit(a&&!g)}'
 OLD='';CUR='';MPD='';ARP='';NDP='';PFE=0

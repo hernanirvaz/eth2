@@ -102,11 +102,11 @@ kdf() { local d="$1";shift;wtl 0.2 20 pgrep -qx "$d";pgrep -qx "$d" && qet killa
 k6d() { kdq USR1 dhcp6c;kdf dhcp6c /var/run/dhcp6c*.pid; }
 r6c() { d6c;[ $? -eq 2 ] || return 1;k6d;sd6; }
 cpd() { [ -f "$PDF" ] && rm -f "$PDF" 2>$DNL; }
-rok() { pdc && { lgm "[WARN] WAN IPv4 recovered after ${2:-$1} (IPv6 PD mismatch).";exit 1; };lgm "$1";exit 0; }
+rok() { pdc && { lgm "[WARN] WAN IPv4 ${3:-recovered} after ${2:-$1} (IPv6 PD mismatch).";exit 1; };lgm "$1";exit 0; }
 p1e() { lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD mismatch).";exit 1; }
-r0x() { local e="$1" m="$2" p="$3" s="dhcp6c failed to restart";[ "$e" -eq 0 ] && rok "$p after $m." "$m";[ "$e" -eq 2 ] && s="failed to update $C6D";f6x "${4:-reachable}" "$m" "$s"; }
+r0x() { local e="$1" m="$2" p="$3" s="dhcp6c failed to restart";[ "$e" -eq 0 ] && rok "$p after $m." "$m" "$5";[ "$e" -eq 2 ] && s="failed to update $C6D";f6x "${4:-reachable}" "$m" "$s"; }
 g6p() { G6D=$(hfi ipd);G6L=$(hfi ip5 igc1);G6O=$(hfi ip5 igc3);G6U=$(hfi ip5 "$WAN");G61=$(hfi ipp igc1);G63=$(hfi ipp igc3); }
-ks6() { kpf ::/0 "-i $WAN" "::/56" "" "$G6D" "$G6L" "$G6O" "$G6U";hfi ipk 6 "$G61" "$G63"; }
+ks6() { local a="${G6D:+$G6D::/56}";kpf ::/0 "-i $WAN" "::/56" "" "$G6D" "$G6L" "$G6O" "$G6U";hfi ipk 6 "${G61:-$a}" "${G63:-$a}"; }
 r6w() { local e;r6o;e=$?;[ "$e" -eq 0 ] && sleep 30;return "$e"; }
 r6f() { local d;r6w;d=$?;fin "$1" "$d"; }
 dtn() {
@@ -159,7 +159,7 @@ fin() {
     if [ $r -eq 1 ];then
         if pdc;then p=1
         elif [ "$d" -eq 0 ];then
-            d6c
+            d6c 1
             case $? in
                 1|2) f=1 ;;
                 3) p=2;d=2 ;;
@@ -214,7 +214,7 @@ if [ $RET -eq 0 ];then
     exit "$PDM"
 elif [ $RET -eq 1 ];then
     sfn;i4s;pdc && exit 1;r6w;ERR=$?;chk;RET=$?
-    [ $RET -eq 0 ] && r0x "$ERR" "dhcp6c reset" "WAN IPv6 recovered" "IPv6 reachable"
+    [ $RET -eq 0 ] && r0x "$ERR" "dhcp6c reset" "WAN IPv6 recovered" "IPv6 reachable" "reachable"
     [ $RET -eq 1 ] && { [ "$ERR" -eq 2 ] && lgm "[ERROR] WAN IPv6 unreachable after dhcp6c reset; failed to update $C6D.";pdc || v6w "WAN IPv6 unreachable (IPv4 OK)";exit 1; }
 fi
 IP4=$(hfi ip4)

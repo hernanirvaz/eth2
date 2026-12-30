@@ -39,8 +39,8 @@ trap cln EXIT
 trap 'exit 1' INT TERM HUP
 
 grep -qE "${PAT}[^\"'\\;]*[[:blank:],](${ALG}(${ODE})?|mlkem768x25519-sha256)([^[:alnum:]@.-]|$)" "$SRC" && exit 0
-ssh -Q kex 2>$DNL | grep -qx  "$NET" || exit 1
 grep -qE "${PAT}[[:blank:]]+" "$SRC" || exit 0
+ssh -Q kex 2>$DNL | grep -qx  "$NET" || exit 1
 phl "$SRC"                           || exit 1
 atw "$BKP" "$SRC"                    || exit 1
 
