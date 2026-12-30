@@ -276,7 +276,7 @@ di[ab]\t\t\tDirect Interface Binding Rules (b)rief
 {eo}pc\t\t\tExternal/Outbound peer connections
 fcs\t\t\tShow igc[0-3] flow control
 dsk\t\t\tshow disk usage
-dhcpc?6?\t\tpfSense logs dhcp[client]
+dhcpc?\t\t\tpfSense logs dhcp[client]
 dns\t\t\tresolver
 gw\t\t\tgateways
 logs?\t\t\tsystem[dhcp]
