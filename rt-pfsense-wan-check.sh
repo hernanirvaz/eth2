@@ -15,19 +15,20 @@ C6D='/var/etc/dhcp6c.conf'
 DN4="8.8.8.8 1.1.1.1 9.9.9.9 208.67.222.222 8.8.4.4 1.0.0.1 149.112.112.112 208.67.220.220"
 DN6="2001:4860:4860::8888 2606:4700:4700::1111 2620:fe::fe 2a13:1001::86:54:11:1 2001:4860:4860::8844 2606:4700:4700::1001 2620:fe::9 2a13:1001::86:54:11:201"
 MEF='login (incorrect|failed|timed out)|authentication failed|permission denied|(invalid|unknown) command|ERR::[^[:space:]]*'
-IP4='';G6D='';G6L='';G6O='';G6U='';G61='';G63='';RDL='';RET='';PDM='';ERR=''
+IP4='';G6D='';G6L='';G6O='';G6U='';G61='';G63='';RDL='';RET='';PDM='';ERR='';C6M=''
 
 if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 10 "$LCK" "$0" "$@";fi
+qet() { "$@" > $DNL 2>&1; }
 stf() { stat -f "$1" "$2" 2>$DNL || echo 0; }
 [ -f "$BTF" ] && [ $(($(date +%s) - $(stf %m "$BTF"))) -lt 300 ] && exit 0
 rdl() { RDL='';[ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ] && IFS= read -r RDL < "$1" 2>$DNL; }
 wtl() { local s="$1" m="$2" w=0;shift 2;while "$@" && [ "$w" -lt "$m" ];do sleep "$s";w=$((w + 1));done; }
 lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
-atw() { local d="$1" t="${1}.$$";shift;if [ "$1" = "-f" ];then cp -f "$2" "$t" > $DNL 2>&1;else printf '%s\n' "$1" 2>$DNL > "$t";fi;if [ $? -eq 0 ] && mv -f "$t" "$d" > $DNL 2>&1;then return 0;fi;rm -f "$t" > $DNL 2>&1;return 1; }
+atw() { local d="$1" t="${1}.$$";shift;if [ "$1" = "-f" ];then qet cp -pf "$2" "$t";else printf '%s\n' "$1" 2>$DNL > "$t";fi;if [ $? -eq 0 ] && qet mv -f "$t" "$d";then return 0;fi;qet rm -f "$t";return 1; }
 swp() { atw "$1" "$2" || lgm "[ERROR] Failed to write $1."; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
 hff() { /root/rt-pfsense-igc-fc.sh "$@"; }
-pig() { ping -n -c "$2" -o -W 1000 "$1" > $DNL 2>&1; }
+pig() { qet ping -n -c "$2" -o -W 1000 "$1"; }
 pie() {
     local i='' c t;t=$1;shift
     for c; do
@@ -40,45 +41,53 @@ pie() {
 }
 pi4() { pie "$DN4" 5 6 7 8 9 10; }
 pi6() { pie "$DN6" 3 5 7; }
-chk() { pi4 || return 2; pi6 && { hfi ipd > $DNL 2>&1; return 0; }; return 1; }
-rcm() { local m="$1" i;shift;"$@" > $DNL 2>&1;i=$?;[ $i -ne 0 ] && lgm "$m";return $i; }
+chk() { pi4 || return 2; pi6 && { qet hfi ipd; return 0; }; return 1; }
+rcm() { local m="$1" i;shift;qet "$@";i=$?;[ $i -ne 0 ] && lgm "$m";return $i; }
 sfc() { rcm "[ERROR] Failed to reset flow control." hff 0; }
 sfn() { rcm "[ERROR] Failed to reset flow control (${*:-0 1 2 3})." hff -n "$@"; }
 ifs() { rcm "[ERROR] Failed to bring $WAN $1." ifconfig "$WAN" "$1"; }
 kpf() {
-    local n="$1" f="$2" x="$3" e="$4" a s=' ' t;shift 4
+    local n="$1" f="$2" x="$3" e="$4" a s=' ' t r=0;shift 4
     for a; do
         [ -n "$a" ] && [ "$a" != "0.0.0.0" ] && [ "$a" != "$e" ] || continue
         case "$s" in *" $a "*) continue ;; esac
         s="$s$a ";t="${a}${x}"
-        pfctl -q $f         -k "$t" > $DNL 2>&1
-        pfctl -q $f -k "$n" -k "$t" > $DNL 2>&1
+        qet pfctl -q $f         -k "$t" || r=1
+        qet pfctl -q $f -k "$n" -k "$t" || r=1
     done
+    return "$r"
 }
 k4i() { kpf 0.0.0.0/0 "" "" "$@"; }
 i4u() {
-    local c o="$1" f="$2" m="$3";shift 3;c=$(hfi ipw);[ -n "$c" ] || return 0
+    local c o="$1" f="$2" m="$3" e=0;shift 3;c=$(hfi ipw);[ -n "$c" ] || return 0
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
-        k4i "$c" "$@";hfi ipk 4;lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states."
+        k4i "$c" "$@" || e=1;hfi ipk 4 || e=1
+        [ "$e" -eq 0 ] && lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states." || lgm "[ERROR] WAN IPv4 changed ($o -> $c)${m}; failed to purge some orphaned IPv4 WAN states."
     fi
     [ "$c" = "$f" ] || swp "$IPF" "$c"
 }
 i4s() { local f o;rdl "$IPF";f=$RDL;o=${f:-$1};i4u "$o" "$f" "$2" "$o"; }
 i4r() { i4s "$IP4" " during recovery"; }
-c6f() { [ -s "$C6S" ] || return 1;cmp -s "$C6S" "$C6D" 2>$DNL && return 0;atw "$C6D" -f "$C6S"; }
-c6o() { [ -s "$C6S" ] && ! cmp -s "$C6S" "$C6D" 2>$DNL; }
-c6m() { php -r 'require_once("/etc/inc/config.inc"); exit(!empty(config_get_path("interfaces/wan/adv_dhcp6_config_file_override", "")) ? 0 : 10);' > $DNL 2>&1; }
-c6s() { if [ ! -s "$C6S" ];then c6m;[ $? -eq 10 ] || lgm "[WARN] Missing $C6S.";return 1;fi;c6f && return 0;lgm "[WARN] Failed to copy $C6S to $C6D.";return 1; }
-r6o() { if [ -s "$C6S" ];then c6s || return 2;elif [ ! -r "$C6D" ];then c6s;[ -r "$C6D" ] || lgm "[ERROR] Missing $C6D.";return 1;fi;g6p;k6d;ks6;sd6; }
+c6e() { [ -f "$C6S" ] && [ -s "$C6S" ]; }
+c6f() { c6e || return 1;qet cmp -s "$C6S" "$C6D" && return 0;atw "$C6D" -f "$C6S"; }
+c6o() { c6e && ! qet cmp -s "$C6S" "$C6D"; }
+c6m() { [ -n "$C6M" ] && return "$C6M";qet php -r 'require_once("/etc/inc/config.inc"); exit(!empty(config_get_path("interfaces/wan/adv_dhcp6_config_file_override", "")) ? 0 : 10);';C6M=$?;return "$C6M"; }
+c6s() { if ! c6e;then c6m;[ $? -eq 10 ] || lgm "[WARN] Missing $C6S.";return 1;fi;c6f && return 0;lgm "[WARN] Failed to copy $C6S to $C6D.";return 1; }
+r6o() { if c6e;then c6s || return 2;elif [ ! -r "$C6D" ];then c6s;[ -r "$C6D" ] || lgm "[ERROR] Missing $C6D.";return 1;else c6s;fi;g6p;k6d;ks6;sd6 1; }
 sd6() {
-    if ! c6s && [ -s "$C6S" ];then return 2;fi
+    if [ "${1:-0}" -eq 0 ] && ! c6s && c6e;then return 2;fi
     if [ -r "$C6D" ]; then
-        dhcp6c -D -n -c "$C6D" -p /var/run/dhcp6c.pid "$WAN" > $DNL 2>&1 || return 1
+        qet dhcp6c -D -n -c "$C6D" -p /var/run/dhcp6c.pid "$WAN" || return 1
     else
         lgm "[ERROR] Missing $C6D.";return 1
     fi
 }
-s6x() { sd6 && { lgm "$1";exit "${3:-0}"; };lgm "$2";exit 1; }
+s6x() {
+    local r;sd6;r=$?
+    [ "$r" -eq 0 ] && { lgm "$1";exit "${3:-0}"; }
+    [ "$r" -eq 2 ] && lgm "${2%.} (failed to update $C6D)." || lgm "$2"
+    exit 1
+}
 qd4() { pgrep -qx dhclient; }
 qd6() { pgrep -qx dhcp6c  ; }
 qp6() { pgrep -qF "$1"    ; }
@@ -88,8 +97,8 @@ n4p() { ! qd4 && [ ! -s "$1" ]; }
 y4p() {   qd4 && [ ! -s "$1" ]; }
 d6c() { if ! qd6;then return 1;fi;if c6o;then c6s && return 2;return 3;fi;[ "${1:-0}" -eq 1 ] && c6s;return 0; }
 f6x() { pdc;lgm "[ERROR] WAN $1 after $2, but $3.";exit 1; }
-kdq() { killall "-$1" "$2" > $DNL 2>&1; }
-kdf() { local d="$1";shift;wtl 0.2 20 pgrep -qx "$d";pgrep -qx "$d" && killall -9 "$d" > $DNL 2>&1;rm -f "$@" > $DNL 2>&1; }
+kdq() { qet killall "-$1" "$2"; }
+kdf() { local d="$1";shift;wtl 0.2 20 pgrep -qx "$d";pgrep -qx "$d" && qet killall -9 "$d";qet rm -f "$@"; }
 k6d() { kdq USR1 dhcp6c;kdf dhcp6c /var/run/dhcp6c*.pid; }
 r6c() { d6c;[ $? -eq 2 ] || return 1;k6d;sd6; }
 cpd() { [ -f "$PDF" ] && rm -f "$PDF" 2>$DNL; }
@@ -101,13 +110,13 @@ ks6() { kpf ::/0 "-i $WAN" "::/56" "" "$G6D" "$G6L" "$G6O" "$G6U";hfi ipk 6 "$G6
 r6w() { local e;r6o;e=$?;[ "$e" -eq 0 ] && sleep 30;return "$e"; }
 r6f() { local d;r6w;d=$?;fin "$1" "$d"; }
 dtn() {
-    local j p i f;p="/var/run/dhclient.${WAN}.pid"
-    i=$(hfi ip4);rdl "$IPF";f=$RDL;g6p;kdq 15 dhclient;k6d;kdf dhclient "$p";arp -d -i "$WAN" -a > $DNL 2>&1;k4i "" "$i" "$IP4" "$f";ks6;hfi ipk 4;c6f;rcm "[ERROR] pfSctl interface reload wan failed." pfSctl -c "interface reload wan"
+    local p i f;p="/var/run/dhclient.${WAN}.pid"
+    i=$(hfi ip4);rdl "$IPF";f=$RDL;g6p;kdq 15 dhclient;k6d;kdf dhclient "$p";qet arp -d -i "$WAN" -a;k4i "" "$i" "$IP4" "$f";ks6;hfi ipk 4;c6e && { c6f || lgm "[WARN] Failed to copy $C6S to $C6D."; };rcm "[ERROR] pfSctl interface reload wan failed." pfSctl -c "interface reload wan"
     wtl 1 30 n4p "$p";wtl 1 65 y4p "$p";i4u "${f:-${IP4:-$i}}" "$f" " during daemon reset" "$i" "$IP4" "$f"
     if [ -s "$p" ] && qp6 "$p";then
         qd6 || wtl 1 15 qn6;if qn6;then sd6;else r6c;fi
     fi
-    if t46;then sfc;j=$?;else j=1;lgm "[ERROR] Failed to start WAN daemons (dhclient/dhcp6c) on $WAN within timeout.";fi;return "$j"
+    if t46;then sfc;else lgm "[ERROR] Failed to start WAN daemons (dhclient/dhcp6c) on $WAN within timeout.";fi
 }
 mer() {
     local p o s e f='/root/.meo' k z
@@ -206,7 +215,7 @@ if [ $RET -eq 0 ];then
 elif [ $RET -eq 1 ];then
     sfn;i4s;pdc && exit 1;r6w;ERR=$?;chk;RET=$?
     [ $RET -eq 0 ] && r0x "$ERR" "dhcp6c reset" "WAN IPv6 recovered" "IPv6 reachable"
-    [ $RET -eq 1 ] && { pdc || v6w "WAN IPv6 unreachable (IPv4 OK)";exit 1; }
+    [ $RET -eq 1 ] && { [ "$ERR" -eq 2 ] && lgm "[ERROR] WAN IPv6 unreachable after dhcp6c reset; failed to update $C6D.";pdc || v6w "WAN IPv6 unreachable (IPv4 OK)";exit 1; }
 fi
 IP4=$(hfi ip4)
 ifs down;sleep 5;ifs up;sfc;sleep 45;ckr "physical bounce" 0;dts "daemon reset" 0

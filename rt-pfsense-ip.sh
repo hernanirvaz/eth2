@@ -19,7 +19,7 @@ PTA="$PT1|$PTR"
 AWL='BEGIN{c=c!=""?n56(c"::",56):""}/dhcp6c.*('"$PTA"') +/{k=/'"$PTR"'|vltime=0+([^0-9]|$)/;sub(/.*('"$PTA"') +/,"");if(p=n56($1,56))c=k?(p==c?"":c):(p!="0:0:0:0"?p:c)}END{print c}'
 AWI='(s=n56($0,r))!=""{print s}'
 P56='BEGIN{p=tolower(p);for(i=1;c=substr(p,++j,1);d>1?v[i]=v[i]*16+d-2:i++)if(!(d=index(":0123456789abcdef",c)))exit;if(i!=4||int(v[1]/8192)!=1)exit;for(k=4;k<57;o[j]=v[j]){j=int((k+15)/16);m=2^(16*j-k);q=int(v[j]/m);o[j]=(q-q%2*2+1)*m;s=sprintf("%x:%x:%x:%x",o[1],o[2],o[3],o[4]);sub(/(:0)+$/,"",s);print s"::/"k++}}'
-I4L='BEGIN{for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if($0~/dhclient/&&match($0,/bound +to +[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/))i=substr($0,RSTART,RLENGTH);close(f);if(i!=""){sub(/.* /,"",i);break}}if(i==""){while((getline<l)>0)if($1=="fixed-address")i=$2;close(l);sub(/;.*/,"",i)}if(i==""){if((getline i<p)>0)close(p);else i=""}if(i=="")i=w;print i;exit}'
+I4L='BEGIN{for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if($0~/dhclient/&&match($0,/bound +to +[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/))i=substr($0,RSTART,RLENGTH);close(f);if(i!=""){sub(/.* /,"",i);break}}if(i==""){while((getline<l)>0)if($1=="fixed-address")i=$2;close(l);sub(/;.*/,"",i)}if(i==""){if((getline i<p)>=0)close(p);else i=""}if(i=="")i=w;print i;exit}'
 I6A='$1=="inet6"&&$2!~/^fe80:/&&!/duplicated/{g=($2~/^[23]/);if(g&&!/deprecated|tentative|detached/){f=1;print$2;exit}if(g&&!/deprecated/&&!a)a=$2;if(g&&!d)d=$2;if(c&&!b)b=$2}END{if(!f){if(a)print a;else if(d)print d;else if(b)print b}}'
 I6E='$1=="inet6"&&$2~/^fe80:/&&!/duplicated/{print$2;exit}'
 I1T='$3~/G/&&$(NF-($NF~/^[0-9]+$/))==w{if(!a&&$1~/^(default|0\.0\.0\.0(\/0)?)$/&&$2!~/:/)a=$2;if(!b&&$1~/^(default|::\/0)$/&&$2~/:/){sub(/%.*/,"",$2);b=$2}}END{printf "%s %s\n",a?a:"-",b?b:"-"}'
@@ -27,7 +27,8 @@ I2T='BEGIN{l=tolower(w);gsub(/\./,"[.]",l);for(k=ARGC;--k>1;){f=ARGV[k];while((g
 I3T='$1=="lease"{i=""}$1=="option"&&$2=="routers"{i=$3}END{sub(/[,;].*/,"",i);if(i)print i}'
 I4T='BEGIN{q=w;gsub(/\./,"[.]",q);for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)>0)if($0~"Received RA specifying route [^[:space:]]+ for interface .*\\("q"\\)"){r=$0;sub(/.*Received RA specifying route /,"",r);sub(/[ \t].*/,"",r)}close(f);if(r!=""){sub(/^\[/,"",r);sub(/%.*/,"",r);sub(/\]$/,"",r);print r;exit}};exit}'
 
-atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" 2>$DNL > "$t" && mv -f "$t" "$d" > $DNL 2>&1 || { rm -f "$t" > $DNL 2>&1;return 1; }; }
+qet() { "$@" > $DNL 2>&1; }
+atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" 2>$DNL > "$t" && qet mv -f "$t" "$d" || { qet rm -f "$t";return 1; }; }
 rfl() { RFL='';[ -f "$1" ] && { IFS= read -r RFL < "$1" 2>$DNL || [ -n "$RFL" ]; }; }
 lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' 2>$DNL | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
 glg() { [ -n "$LOG" ] || LOG="$DNL $(lgl /var/log/dhcpd.log)"; }
@@ -61,7 +62,7 @@ ip6() { local a p e;a=$(i6g);[ -n "$a" ] && { printf '%s\n' "$a";return 0; };p=$
 i6p() { i6g "$1" | n6p; }
 ip5() { case "$1" in *:*) printf '%s\n' "$1" | n6p 56 ;; *) i6g "${1:-$LAN}" | n6p 56 ;; esac; }
 okm() { [ -n "$1" ] && [ "$1" = "$2" ] && [ -n "$3" ] && [ "$3" = "$4" ] && printf '\033[0;32mOK\033[0m\n' || printf '\033[1;5;31mMismatch found\033[0m\n'; }
-kp2() { pfctl -q -i "$1" -k "$2" -k "$3" > $DNL 2>&1;pfctl -q -i "$1" -k "$3" -k "$2" > $DNL 2>&1; }
+kp2() { local r=0;qet pfctl -q -i "$1" -k "$2" -k "$3" || r=1;qet pfctl -q -i "$1" -k "$3" -k "$2" || r=1;return "$r"; }
 ipg() {
     local a b c d x y;glg;gsy
     set -- $(netstat -rn 2>$DNL | awk -v w="$WAN" "$I1T" 2>$DNL)
@@ -81,7 +82,7 @@ ipg() {
     okm "$a" "$c" "$x" "$d"
 }
 ksw() {
-    local m c n i a b p l d k x y
+    local m c n i a b p l d k x y e=0
     m="${1:-4}"; x="$2"; y="$3"; d='-'
     case "$m" in *4*)
         for c in 0.0.0.0/2 64.0.0.0/3 96.0.0.0/4 112.0.0.0/5 120.0.0.0/6 \
@@ -90,7 +91,7 @@ ksw() {
                  192.176.0.0/12 192.192.0.0/10 193.0.0.0/8 194.0.0.0/7 \
                  196.0.0.0/6 200.0.0.0/5 208.0.0.0/4 224.0.0.0/3; do
             for n in "igc1 192.168.8.0/24" "igc3 192.168.7.0/24"; do
-                set -- $n; kp2 "$1" "$2" "$c"
+                set -- $n; kp2 "$1" "$2" "$c" || e=1
             done
         done
     ;; esac
@@ -107,9 +108,10 @@ ksw() {
             [ -n "$a" ] || continue
             b=$(ip5 "${a}::"); [ -n "$b" ] || continue
             [ "$b" != "$p" ] && { l=$(awk -v p="$b" "$P56" 2>$DNL); p="$b"; }
-            for c in $l; do kp2 "$i" "${a}::/$k" "$c"; done
+            for c in $l; do kp2 "$i" "${a}::/$k" "$c" || e=1; done
         done
     ;; esac
+    return "$e"
 }
 ipi() { local i;for i in igc0 igc1 igc2 igc3;do ifo "$i";done; }
 ifs() { local i;for i;do ifconfig "$i" 2>$DNL | awk -v i="$i" '/^[ \t]*media:/{if(match($0,/\([^)]+\)/))v=substr($0,RSTART+1,RLENGTH-2);else{sub(/^[ \t]*media:[ \t]*/,"");v=$0}}/^[ \t]*status:/{sub(/^[ \t]*status:[ \t]*/,"");s=$0}END{if(s||v)printf"PFS %s %s\t\t%s\n",i,s,v}';done; }
