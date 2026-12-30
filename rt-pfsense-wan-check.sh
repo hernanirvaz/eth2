@@ -69,17 +69,18 @@ i4u() {
 i4s() { local f o;rdl "$IPF";f=$RDL;o=${f:-$1};i4u "$o" "$f" "$2" "$o"; }
 i4r() { i4s "$IP4" " during recovery"; }
 c6e() { [ -f "$C6S" ] && [ -s "$C6S" ]; }
+c6r() { [ -f "$C6D" ] && [ -s "$C6D" ] && [ -r "$C6D" ]; }
 c6f() { c6e || return 1;qet cmp -s "$C6S" "$C6D" && return 0;atw "$C6D" -f "$C6S"; }
 c6o() { c6e && ! qet cmp -s "$C6S" "$C6D"; }
 c6m() { [ -n "$C6M" ] && return "$C6M";qet php -r 'require_once("/etc/inc/config.inc"); exit(!empty(config_get_path("interfaces/wan/adv_dhcp6_config_file_override", "")) ? 0 : 10);';C6M=$?;return "$C6M"; }
 c6s() { if ! c6e;then c6m;[ $? -eq 10 ] || lgm "[WARN] Missing $C6S.";return 1;fi;c6f && return 0;lgm "[WARN] Failed to copy $C6S to $C6D.";return 1; }
-r6o() { if c6e;then c6s || return 2;elif [ ! -r "$C6D" ];then c6s;[ -r "$C6D" ] || lgm "[ERROR] Missing $C6D.";return 1;else c6s;fi;g6p;k6d;ks6;sd6 1; }
+r6o() { if c6e;then c6s || return 2;elif ! c6r;then c6s;c6r || lgm "[ERROR] Missing or empty $C6D.";return 1;else c6s;fi;g6p;k6d;ks6;sd6 1; }
 sd6() {
     if [ "${1:-0}" -eq 0 ] && ! c6s && c6e;then return 2;fi
-    if [ -r "$C6D" ]; then
+    if c6r; then
         qet dhcp6c -D -n -c "$C6D" -p /var/run/dhcp6c.pid "$WAN" || return 1
     else
-        lgm "[ERROR] Missing $C6D.";return 1
+        lgm "[ERROR] Missing or empty $C6D.";return 1
     fi
 }
 s6x() {
@@ -116,7 +117,7 @@ dtn() {
     if [ -s "$p" ] && qp6 "$p";then
         qd6 || wtl 1 15 qn6;if qn6;then sd6;else r6c;fi
     fi
-    if t46;then sfc;else lgm "[ERROR] Failed to start WAN daemons (dhclient/dhcp6c) on $WAN within timeout.";fi
+    t46 || lgm "[ERROR] Failed to start WAN daemons (dhclient/dhcp6c) on $WAN within timeout.";qd4 && sfc
 }
 mer() {
     local p o s e f='/root/.meo' k z

@@ -38,20 +38,20 @@ cln() {
 trap cln EXIT
 trap 'exit 1' INT TERM HUP
 
-grep -qE "${PAT}[^\"'\\;]*[[:blank:],](${ALG}(${ODE})?|mlkem768x25519-sha256)([^[:alnum:]@.-]|$)" "$SRC" && exit 0
-grep -qE "${PAT}[[:blank:]]+" "$SRC" || exit 0
+qet grep -qE "${PAT}[^\"'\\;]*[[:blank:],](${ALG}(${ODE})?|mlkem768x25519-sha256)([^[:alnum:]@.-]|$)" "$SRC" && exit 0
+qet grep -qE "${PAT}[[:blank:]]+" "$SRC" || exit 0
 ssh -Q kex 2>$DNL | grep -qx  "$NET" || exit 1
 phl "$SRC"                           || exit 1
 atw "$BKP" "$SRC"                    || exit 1
 
 if qet cp -pf "$SRC" "$TMP" \
-  && sed -i '' -E "\%${PAT}%s/(KexAlgorithms[[:blank:]]+)/\1${NET},/" "$TMP" \
-  && grep -qE "${PAT}[[:blank:]]+${ESC}," "$TMP" \
+  && qet sed -i '' -E "\%${PAT}%s/(KexAlgorithms[[:blank:]]+)/\1${NET},/" "$TMP" \
+  && qet grep -qE "${PAT}[[:blank:]]+${ESC}," "$TMP" \
   && phl "$TMP" \
   && { trap '' INT TERM HUP;qet mv -f "$TMP" "$SRC" && RST=1;trap 'exit 1' INT TERM HUP;[ "$RST" -eq 1 ]; }
 then
     if sss \
-      && grep -Fq "$NET" "$CFG" \
+      && qet grep -Fq "$NET" "$CFG" \
       && qet sshd -t \
       && sshd -T -C user=root,host=localhost,addr=127.0.0.1 2>$DNL \
         | grep -qiE "^kexalgorithms[[:blank:]]+${ESC}(,|$)"
