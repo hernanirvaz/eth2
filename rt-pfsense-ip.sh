@@ -61,7 +61,7 @@ ip4() { local i;i=$(i4c);[ -n "$i" ] && printf '%s\n' "$i" || i4l; }
 ip6() { local a p e;a=$(i6g);[ -n "$a" ] && { printf '%s\n' "$a";return 0; };p=$(i6l);e=$(i6e);[ -n "$p" ] && [ -n "$e" ] && printf '%s\n' "${p}:${e}" || i6c; }
 i6p() { i6g "$1" | n6p; }
 ip5() { case "$1" in *:*) printf '%s\n' "$1" | n6p 56 ;; *) i6g "${1:-$LAN}" | n6p 56 ;; esac; }
-okm() { [ -n "$1" ] && [ "$1" = "$2" ] && [ -n "$3" ] && [ "$3" = "$4" ] && printf '\033[0;32mOK\033[0m\n' || printf '\033[1;5;31mMismatch found\033[0m\n'; }
+okm() { [ -n "$1" ] && [ "$1" = "$2" ] && [ -n "$3" ] && [ "$3" = "$4" ] && printf '\033[1;32mOK\033[0m\n' || printf '\033[1;5;31mMismatch\033[0m\n'; }
 kp2() { local r=0;qet pfctl -q -i "$1" -k "$2" -k "$3" || r=1;qet pfctl -q -i "$1" -k "$3" -k "$2" || r=1;return "$r"; }
 ipg() {
     local a b c d x y;glg;gsy
