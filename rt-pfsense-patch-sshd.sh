@@ -48,7 +48,7 @@ if qet cp -pf "$SRC" "$TMP" \
   && sed -i '' -E "\%${PAT}%s/(KexAlgorithms[[:blank:]]+)/\1${NET},/" "$TMP" \
   && grep -qE "${PAT}[[:blank:]]+${ESC}," "$TMP" \
   && phl "$TMP" \
-  && { RST=1;qet mv -f "$TMP" "$SRC" || { RST=0;false; }; }
+  && { trap '' INT TERM HUP;qet mv -f "$TMP" "$SRC" && RST=1;trap 'exit 1' INT TERM HUP;[ "$RST" -eq 1 ]; }
 then
     if sss \
       && grep -Fq "$NET" "$CFG" \
