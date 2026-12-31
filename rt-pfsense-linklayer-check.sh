@@ -23,7 +23,7 @@ if [ -z "$LLL" ]; then export LLL=1;exec lockf -s -k -t 35 "$LCK" "$0" "$@";fi
 qet() { "$@" > $DNL 2>&1; }
 lck() { [ ! -f "$LCW" ] || lockf -s -k -t 0 "$LCW" true 2>$DNL; }
 stf() { stat -f "$1" "$2" 2>$DNL || echo 0; }
-lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
+lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && qet mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" 2>$DNL >> "$LOG"; }
 atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" 2>$DNL > "$t" && qet mv -f "$t" "$d" || { qet rm -f "$t";return 1; }; }
 sip() { atw "$IPF" "$CUR" || lgm "[ERROR] Failed to write $IPF."; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
@@ -32,7 +32,7 @@ hff() { qet /root/rt-pfsense-igc-fc.sh "$@"; }
 if [ "$1" = "-W" ]; then
     if [ -z "$LLW" ]; then export LLW=1;exec lockf -s -k -t 0 "$LCW" "$0" -W 2>$DNL;fi
     CUR=$(hfi ipw);[ -n "$CUR" ] || exit 0
-    [ -s "$IPF" ] && IFS= read -r OLD < "$IPF" 2>$DNL
+    [ -s "$IPF" ] && IFS= read -r OLD 2>$DNL < "$IPF"
     [ -z "$OLD" ] && { sip;OLD=$CUR; }
     if [ "$CUR" != "$OLD" ]; then
         PFE=0

@@ -29,7 +29,7 @@ I4T='BEGIN{q=w;gsub(/\./,"[.]",q);for(k=ARGC;--k>1;){f=ARGV[k];while((getline<f)
 
 qet() { "$@" > $DNL 2>&1; }
 atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" 2>$DNL > "$t" && qet mv -f "$t" "$d" || { qet rm -f "$t";return 1; }; }
-rfl() { RFL='';[ -f "$1" ] && { IFS= read -r RFL < "$1" 2>$DNL || [ -n "$RFL" ]; }; }
+rfl() { RFL='';[ -f "$1" ] && { IFS= read -r RFL 2>$DNL < "$1" || [ -n "$RFL" ]; }; }
 lgl() { printf '%s\n' "$1".[0-9]* 2>$DNL | awk -F. '/\.[0-9]+$/{print $NF "\t" $0}' 2>$DNL | sort -rn | cut -f2-; [ -f "$1" ] && printf '%s\n' "$1"; }
 glg() { [ -n "$LOG" ] || LOG="$DNL $(lgl /var/log/dhcpd.log)"; }
 gsy() { [ -n "$SYL" ] || SYL="$DNL $(lgl /var/log/system.log)"; }
