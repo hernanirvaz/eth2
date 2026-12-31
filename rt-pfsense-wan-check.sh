@@ -21,9 +21,9 @@ if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 10 "$LCK" "$0" "$@";fi
 qet() { "$@" > $DNL 2>&1; }
 stf() { stat -f "$1" "$2" 2>$DNL || echo 0; }
 [ -f "$BTF" ] && [ $(($(date +%s) - $(stf %m "$BTF"))) -lt 300 ] && exit 0
-rdl() { RDL='';[ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ] && IFS= read -r RDL < "$1" 2>$DNL; }
+rdl() { RDL='';[ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ] && IFS= read -r RDL 2>$DNL < "$1"; }
 wtl() { local s="$1" m="$2" w=0;shift 2;while "$@" && [ "$w" -lt "$m" ];do sleep "$s";w=$((w + 1));done; }
-lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG" 2>&1; }
+lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && qet mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" 2>$DNL >> "$LOG"; }
 atw() { local d="$1" t="${1}.$$";shift;if [ "$1" = "-f" ];then qet cp -pf "$2" "$t";else printf '%s\n' "$1" 2>$DNL > "$t";fi;if [ $? -eq 0 ] && qet mv -f "$t" "$d";then return 0;fi;qet rm -f "$t";return 1; }
 swp() { atw "$1" "$2" || lgm "[ERROR] Failed to write $1."; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
@@ -96,7 +96,7 @@ qn6() { qd4 && ! qd6; }
 t46() { qd4 &&   qd6; }
 n4p() { ! qd4 && [ ! -s "$1" ]; }
 y4p() {   qd4 && [ ! -s "$1" ]; }
-d6c() { if ! qd6;then return 1;fi;if c6o;then c6s && return 2;return 3;fi;[ "${1:-0}" -eq 1 ] && c6s;return 0; }
+d6c() { if ! qd6;then return 1;fi;if c6o;then c6s && return 2;return 3;fi;c6e || { [ "${1:-0}" -eq 1 ] && c6s; };return 0; }
 f6x() { pdc;lgm "[ERROR] WAN $1 after $2, but $3.";exit 1; }
 kdq() { qet killall "-$1" "$2"; }
 kdf() { local d="$1";shift;wtl 0.2 20 pgrep -qx "$d";pgrep -qx "$d" && qet killall -9 "$d";qet rm -f "$@"; }
@@ -222,7 +222,9 @@ IP4=$(hfi ip4)
 ifs down;sleep 5;ifs up;sfc;sleep 45;ckr "physical bounce" 0;dts "daemon reset" 0
 if mer;then
     sleep 180;ckr "GR241AG reboot" 0 2;dts "GR241AG reboot" 0 2
+    lgm "[CRITICAL] Upstream MEO FTTH outage confirmed."
 else
     sleep 30;dts "outage retry" 0
+    lgm "[CRITICAL] WAN outage unresolved (GR241AG reboot failed)."
 fi
-lgm "[CRITICAL] Upstream MEO FTTH outage confirmed.";exit 1
+exit 1
