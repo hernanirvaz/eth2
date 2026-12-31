@@ -41,7 +41,7 @@ if [ "$1" = "-W" ]; then
             qet pfctl -q -k 0.0.0.0/0 -k "$OLD" || PFE=1
         fi
         hfi ipk 4 || PFE=1;sip
-        [ "$PFE" -eq 0 ] && lgm "[WARN] WAN IPv4 changed ($OLD -> $CUR); purged orphaned IPv4 WAN states." || lgm "[ERROR] WAN IPv4 changed ($OLD -> $CUR); failed to purge some orphaned IPv4 WAN states."
+        if [ "$PFE" -eq 0 ];then lgm "[WARN] WAN IPv4 changed ($OLD -> $CUR); purged orphaned IPv4 WAN states.";else lgm "[ERROR] WAN IPv4 changed ($OLD -> $CUR); failed to purge some orphaned IPv4 WAN states.";fi
     fi
     exit 0
 fi

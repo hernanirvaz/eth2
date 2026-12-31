@@ -15,7 +15,7 @@ C6D='/var/etc/dhcp6c.conf'
 DN4="8.8.8.8 1.1.1.1 9.9.9.9 208.67.222.222 8.8.4.4 1.0.0.1 149.112.112.112 208.67.220.220"
 DN6="2001:4860:4860::8888 2606:4700:4700::1111 2620:fe::fe 2a13:1001::86:54:11:1 2001:4860:4860::8844 2606:4700:4700::1001 2620:fe::9 2a13:1001::86:54:11:201"
 MEF='login (incorrect|failed|timed out)|authentication failed|permission denied|(invalid|unknown) command|ERR::[^[:space:]]*'
-IP4='';G6D='';G6L='';G6O='';G6U='';G61='';G63='';RDL='';RET='';PDM='';ERR='';C6M=''
+IP4='';G6D='';G6L='';G6O='';G6U='';G61='';G63='';RDL='';RET='';PDM='';ERR='';C6M='';C6W=0
 
 if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 10 "$LCK" "$0" "$@";fi
 qet() { "$@" > $DNL 2>&1; }
@@ -62,7 +62,7 @@ i4u() {
     local c o="$1" f="$2" m="$3" e=0;shift 3;c=$(hfi ipw);[ -n "$c" ] || return 0
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
         k4i "$c" "$@" || e=1;hfi ipk 4 || e=1
-        [ "$e" -eq 0 ] && lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states." || lgm "[ERROR] WAN IPv4 changed ($o -> $c)${m}; failed to purge some orphaned IPv4 WAN states."
+        if [ "$e" -eq 0 ];then lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states.";else lgm "[ERROR] WAN IPv4 changed ($o -> $c)${m}; failed to purge some orphaned IPv4 WAN states.";fi
     fi
     [ "$c" = "$f" ] || swp "$IPF" "$c"
 }
@@ -73,7 +73,7 @@ c6r() { [ -f "$C6D" ] && [ -s "$C6D" ] && [ -r "$C6D" ]; }
 c6f() { c6e || return 1;qet cmp -s "$C6S" "$C6D" && return 0;atw "$C6D" -f "$C6S"; }
 c6o() { c6e && ! qet cmp -s "$C6S" "$C6D"; }
 c6m() { [ -n "$C6M" ] && return "$C6M";qet php -r 'require_once("/etc/inc/config.inc"); exit(!empty(config_get_path("interfaces/wan/adv_dhcp6_config_file_override", "")) ? 0 : 10);';C6M=$?;return "$C6M"; }
-c6s() { if ! c6e;then c6m;[ $? -eq 10 ] || lgm "[WARN] Missing $C6S.";return 1;fi;c6f && return 0;lgm "[WARN] Failed to copy $C6S to $C6D.";return 1; }
+c6s() { if ! c6e;then c6m;[ $? -eq 10 ] || [ "$C6W" -eq 1 ] || { C6W=1;lgm "[WARN] Missing $C6S."; };return 1;fi;c6f && return 0;lgm "[WARN] Failed to copy $C6S to $C6D.";return 1; }
 r6o() { if c6e;then c6s || return 2;elif ! c6r;then c6s;c6r || lgm "[ERROR] Missing or empty $C6D.";return 1;else c6s;fi;g6p;k6d;ks6;sd6 1; }
 sd6() {
     if [ "${1:-0}" -eq 0 ] && ! c6s && c6e;then return 2;fi
@@ -86,12 +86,12 @@ sd6() {
 s6x() {
     local r;sd6;r=$?
     [ "$r" -eq 0 ] && { lgm "$1";exit "${3:-0}"; }
-    [ "$r" -eq 2 ] && lgm "${2%.} (failed to update $C6D)." || lgm "$2"
+    if [ "$r" -eq 2 ];then lgm "${2%.} (failed to update $C6D).";else lgm "$2";fi
     exit 1
 }
 qd4() { pgrep -qx dhclient; }
 qd6() { pgrep -qx dhcp6c  ; }
-qp6() { pgrep -qF "$1"    ; }
+qp6() { pgrep -qxF "$1" dhclient; }
 qn6() { qd4 && ! qd6; }
 t46() { qd4 &&   qd6; }
 n4p() { ! qd4 && [ ! -s "$1" ]; }
