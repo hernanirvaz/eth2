@@ -31,3 +31,5 @@ alias z6="msh hrv-intel6"
 alias ky='ssh-keygen -f ~/.ssh/id_ed25519 -t ed25519 -C "$(whoami)@$(hostname)";cat ~/.ssh/id_ed25519.pub'
 alias iq='ecm "ip a s $(san);ip r;ip -6 r";systemctl is-active --quiet systemd-networkd && ecm networkctl status;ecm resolvectl status $(san);erq github.com changelogs.ubuntu.com'
 alias xx='exit'
+
+alias ckpq="grep -owE 'avx512(f|bw|cd|dq|vl|vbmi)|gfni|vpclmulqdq' /proc/cpuinfo | sort -u | wc -l"
