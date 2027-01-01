@@ -15,7 +15,7 @@ C6D='/var/etc/dhcp6c.conf'
 DN4="8.8.8.8 1.1.1.1 9.9.9.9 208.67.222.222 8.8.4.4 1.0.0.1 149.112.112.112 208.67.220.220"
 DN6="2001:4860:4860::8888 2606:4700:4700::1111 2620:fe::fe 2a13:1001::86:54:11:1 2001:4860:4860::8844 2606:4700:4700::1001 2620:fe::9 2a13:1001::86:54:11:201"
 MEF='login (incorrect|failed|timed out)|authentication failed|permission denied|(invalid|unknown) command|ERR::[^[:space:]]*'
-IP4='';G6D='';G6L='';G6O='';G6U='';G61='';G63='';RDL='';RET='';PDM='';ERR='';C6M='';C6W=0
+IP4='';G6D='';G6L='';G6O='';G6U='';G61='';G63='';RDL='';RET='';PDM='';ERR='';C6M='';C6W=0;I4E=0
 
 if [ -z "$WCL" ]; then export WCL=1;exec lockf -s -k -t 10 "$LCK" "$0" "$@";fi
 qet() { "$@" > $DNL 2>&1; }
@@ -59,12 +59,13 @@ kpf() {
 }
 k4i() { kpf 0.0.0.0/0 "" "" "$@"; }
 i4u() {
-    local c o="$1" f="$2" m="$3" e=0;shift 3;c=$(hfi ipw);[ -n "$c" ] || return 0
+    local c o="$1" f="$2" m="$3" e=0 r='';shift 3;c=$(hfi ipw);[ -n "$c" ] || return 0
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
         k4i "$c" "$@" || e=1;hfi ipk 4 || e=1
-        if [ "$e" -eq 0 ];then lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states.";else lgm "[ERROR] WAN IPv4 changed ($o -> $c)${m}; failed to purge some orphaned IPv4 WAN states.";fi
+        if [ "$e" -eq 0 ];then lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states.";else r=$f;[ -z "$r" ] && [ "$o" != "0.0.0.0" ] && r=$o;lgm "[ERROR] WAN IPv4 changed ($o -> $c)${m}; failed to purge some orphaned IPv4 WAN states; keeping $IPF at ${r:-unset} for retry.";fi
     fi
-    [ "$c" = "$f" ] || swp "$IPF" "$c"
+    if [ "$e" -eq 0 ];then [ "$c" = "$f" ] || swp "$IPF" "$c";elif [ -z "$f" ] && [ -n "$r" ];then swp "$IPF" "$r";fi
+    I4E=$e;return "$e"
 }
 i4s() { local f o;rdl "$IPF";f=$RDL;o=${f:-$1};i4u "$o" "$f" "$2" "$o"; }
 i4r() { i4s "$IP4" " during recovery"; }
@@ -103,7 +104,7 @@ kdf() { local d="$1";shift;wtl 0.2 20 pgrep -qx "$d";pgrep -qx "$d" && qet killa
 k6d() { kdq USR1 dhcp6c;kdf dhcp6c /var/run/dhcp6c*.pid; }
 r6c() { d6c;[ $? -eq 2 ] || return 1;k6d;sd6; }
 cpd() { [ -f "$PDF" ] && rm -f "$PDF" 2>$DNL; }
-rok() { pdc && { lgm "[WARN] WAN IPv4 ${3:-recovered} after ${2:-$1} (IPv6 PD mismatch).";exit 1; };lgm "$1";exit 0; }
+rok() { pdc && { lgm "[WARN] WAN IPv4 ${3:-recovered} after ${2:-$1} (IPv6 PD mismatch).";exit 1; };[ "$I4E" -eq 0 ] || { lgm "[WARN] ${1%.} (IPv4 state purge failed; retry pending).";exit 1; };lgm "$1";exit 0; }
 p1e() { lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD mismatch).";exit 1; }
 r0x() { local e="$1" m="$2" p="$3" s="dhcp6c failed to restart";[ "$e" -eq 0 ] && rok "$p after $m." "$m" "$5";[ "$e" -eq 2 ] && s="failed to update $C6D";f6x "${4:-reachable}" "$m" "$s"; }
 g6p() { G6D=$(hfi ipd);G6L=$(hfi ip5 igc1);G6O=$(hfi ip5 igc3);G6U=$(hfi ip5 "$WAN");G61=$(hfi ipp igc1);G63=$(hfi ipp igc3); }
@@ -193,8 +194,9 @@ ckr() {
         d6c 1
         case $? in
             1) pdc && p=1
-               [ $p -eq 0 ] && s6x "WAN recovered after $m." "[ERROR] Failed to restart dhcp6c after $m."
-               s6x "WAN IPv4 recovered after $m (IPv6 PD mismatch)." "[ERROR] Failed to restart dhcp6c after $m (IPv6 PD mismatch)." 1 ;;
+               if [ "$p" -eq 1 ];then s6x "WAN IPv4 recovered after $m (IPv6 PD mismatch)." "[ERROR] Failed to restart dhcp6c after $m (IPv6 PD mismatch)." 1
+               elif [ "$I4E" -ne 0 ];then s6x "WAN recovered after $m (IPv4 state purge failed; retry pending)." "[ERROR] Failed to restart dhcp6c after $m." 1
+               else s6x "WAN recovered after $m." "[ERROR] Failed to restart dhcp6c after $m.";fi ;;
             2) r6f "$m";return 2;;
             3) f6x "reachable" "$m" "failed to update $C6D" ;;
             *) rok "WAN recovered after $m." "$m" ;;
@@ -206,7 +208,7 @@ dts() { local m="$1";shift;dtn;sleep 35;sfn "$@";fin "$m"; }
 
 chk;RET=$?
 if [ $RET -eq 0 ];then
-    PDM=0;sfn;i4s;pdc && PDM=1;d6c 1
+    PDM=0;sfn;i4s || PDM=1;pdc && PDM=1;d6c 1
     case $? in
         1) s6x "[WARN] dhcp6c was down while WAN was reachable; restarted." "[ERROR] dhcp6c was down and failed to restart." "$PDM" ;;
         2) k6d;s6x "[WARN] $C6D drifted; restarted dhcp6c." "[ERROR] Failed to restart dhcp6c after config drift." "$PDM" ;;
