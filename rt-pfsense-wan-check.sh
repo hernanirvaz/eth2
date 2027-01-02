@@ -41,7 +41,7 @@ pie() {
 }
 pi4() { pie "$DN4" 5 6 7 8 9 10; }
 pi6() { pie "$DN6" 3 5 7; }
-chk() { pi4 || return 2; pi6 && { qet hfi ipd; return 0; }; return 1; }
+chk() { pi4 || return 2; pi6 && return 0; return 1; }
 rcm() { local m="$1" i;shift;qet "$@";i=$?;[ $i -ne 0 ] && lgm "$m";return $i; }
 sfc() { rcm "[ERROR] Failed to reset flow control." hff 0; }
 sfn() { rcm "[ERROR] Failed to reset flow control (${*:-0 1 2 3})." hff -n "$@"; }
@@ -92,10 +92,10 @@ sd6() {
     fi
 }
 s6x() {
-    local r;sd6;r=$?
+    local r d="${4:-}";sd6;r=$?
     [ "$r" -eq 0 ] && { lgm "$1";exit "${3:-0}"; }
-    if [ "$r" -eq 2 ];then lgm "${2%.} (failed to update $C6D).";else lgm "$2";fi
-    exit 1
+    [ "$r" -eq 2 ] && d="${d:+$d; }failed to update $C6D"
+    lgm "${2%.}${d:+ ($d)}.";exit 1
 }
 qd4() { pgrep -qx dhclient; }
 qd6() { pgrep -qx dhcp6c  ; }
@@ -105,7 +105,7 @@ t46() { qd4 &&   qd6; }
 n4p() { ! qd4 && [ ! -s "$1" ]; }
 y4p() {   qd4 && [ ! -s "$1" ]; }
 d6c() { if ! qd6;then return 1;fi;if c6o;then c6s && return 2;return 3;fi;c6e || { [ "${1:-0}" -eq 1 ] && c6s; };return 0; }
-f6x() { pdc;lgm "[ERROR] WAN $1 after $2, but $3.";exit 1; }
+f6x() { local s="$3";[ "$I4E" -ne 0 ] && s="$s ($(i4e))";pdc;lgm "[ERROR] WAN $1 after $2, but $s.";exit 1; }
 kdq() { qet killall "-$1" "$2"; }
 kdf() { local d="$1";shift;wtl 0.2 20 pgrep -qx "$d";pgrep -qx "$d" && qet killall -9 "$d";qet rm -f "$@"; }
 k6d() { kdq USR1 dhcp6c;kdf dhcp6c /var/run/dhcp6c*.pid; }
@@ -196,13 +196,13 @@ fin() {
     fi
 }
 ckr() {
-    local m="$1" r p=0;shift;sfn "$@";chk;r=$?;[ $r -lt 2 ] || return 2;i4r
+    local m="$1" r p=0 d;shift;sfn "$@";chk;r=$?;[ $r -lt 2 ] || return 2;i4r
     if [ $r -eq 0 ];then
         d6c 1
         case $? in
             1) pdc && p=1
-               if [ "$p" -eq 1 ];then s6x "WAN IPv4 recovered after $m (IPv6 PD mismatch)." "[ERROR] Failed to restart dhcp6c after $m (IPv6 PD mismatch)." 1
-               elif [ "$I4E" -ne 0 ];then s6x "WAN recovered after $m ($(i4e))." "[ERROR] Failed to restart dhcp6c after $m." 1
+               if [ "$p" -eq 1 ];then s6x "[WARN] WAN IPv4 recovered after $m (IPv6 PD mismatch)." "[ERROR] Failed to restart dhcp6c after $m." 1 "IPv6 PD mismatch"
+               elif [ "$I4E" -ne 0 ];then d=$(i4e);s6x "[WARN] WAN recovered after $m ($d)." "[ERROR] Failed to restart dhcp6c after $m." 1 "$d"
                else s6x "WAN recovered after $m." "[ERROR] Failed to restart dhcp6c after $m.";fi ;;
             2) r6f "$m";return 2;;
             3) f6x "reachable" "$m" "failed to update $C6D" ;;
