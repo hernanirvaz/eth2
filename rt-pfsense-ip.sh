@@ -110,8 +110,9 @@ ksw() {
             fi
             [ -n "$a" ] || { [ "$d" = - ] && d=$(i6l); a=$d; k=56; }
             [ -n "$a" ] || continue
-            b=$(ip5 "${a}::"); [ -n "$b" ] || continue
+            b=$(ip5 "${a}::"); [ -n "$b" ] || { e=1; continue; }
             [ "$b" != "$p" ] && { l=$(awk -v p="$b" "$P56" 2>$DNL); p="$b"; }
+            [ -n "$l" ] || { e=1; continue; }
             for c in $l; do kp2 "$i" "${a}::/$k" "$c" || e=1; done
         done
     ;; esac

@@ -25,7 +25,7 @@ rdl() { RDL='';[ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ] && IFS= read -r RDL 2>$
 wtl() { local s="$1" m="$2" w=0;shift 2;while "$@" && [ "$w" -lt "$m" ];do sleep "$s";w=$((w + 1));done; }
 lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && qet mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" 2>$DNL >> "$LOG"; }
 atw() { local d="$1" t="${1}.$$";shift;if [ "$1" = "-f" ];then qet cp -pf "$2" "$t";else printf '%s\n' "$1" 2>$DNL > "$t";fi;if [ $? -eq 0 ] && qet mv -f "$t" "$d";then return 0;fi;qet rm -f "$t";return 1; }
-swp() { atw "$1" "$2" || lgm "[ERROR] Failed to write $1."; }
+swp() { atw "$1" "$2" || { lgm "[ERROR] Failed to write $1.";return 1; }; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
 hff() { /root/rt-pfsense-igc-fc.sh "$@"; }
 pig() { qet ping -n -c "$2" -o -W 1000 "$1"; }
@@ -58,13 +58,20 @@ kpf() {
     return "$r"
 }
 k4i() { kpf 0.0.0.0/0 "" "" "$@"; }
+i4e() { [ "$I4E" -eq 1 ] && printf 'IPv4 state purge failed; retry pending' || printf 'failed to update %s; retry pending' "$IPF"; }
 i4u() {
     local c o="$1" f="$2" m="$3" e=0 r='';shift 3;c=$(hfi ipw);[ -n "$c" ] || return 0
     if [ -n "$o" ] && [ "$c" != "$o" ]; then
         k4i "$c" "$@" || e=1;hfi ipk 4 || e=1
-        if [ "$e" -eq 0 ];then lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states.";else r=$f;[ -z "$r" ] && [ "$o" != "0.0.0.0" ] && r=$o;lgm "[ERROR] WAN IPv4 changed ($o -> $c)${m}; failed to purge some orphaned IPv4 WAN states; keeping $IPF at ${r:-unset} for retry.";fi
     fi
-    if [ "$e" -eq 0 ];then [ "$c" = "$f" ] || swp "$IPF" "$c";elif [ -z "$f" ] && [ -n "$r" ];then swp "$IPF" "$r";fi
+    if [ "$e" -eq 0 ];then [ "$c" = "$f" ] || swp "$IPF" "$c" || e=2;elif [ -z "$f" ] && [ "$o" != "0.0.0.0" ];then swp "$IPF" "$o" && r=$o;fi
+    if [ -n "$o" ] && [ "$c" != "$o" ]; then
+        case "$e" in
+            0) lgm "[WARN] WAN IPv4 changed ($o -> $c)${m}; purged orphaned IPv4 WAN states." ;;
+            1) r=${f:-${r:-unset}};lgm "[ERROR] WAN IPv4 changed ($o -> $c)${m}; failed to purge some orphaned IPv4 WAN states; keeping $IPF at $r for retry." ;;
+            2) lgm "[ERROR] WAN IPv4 changed ($o -> $c)${m}; purged states, but failed to update $IPF; retry pending." ;;
+        esac
+    fi
     I4E=$e;return "$e"
 }
 i4s() { local f o;rdl "$IPF";f=$RDL;o=${f:-$1};i4u "$o" "$f" "$2" "$o"; }
@@ -104,7 +111,7 @@ kdf() { local d="$1";shift;wtl 0.2 20 pgrep -qx "$d";pgrep -qx "$d" && qet killa
 k6d() { kdq USR1 dhcp6c;kdf dhcp6c /var/run/dhcp6c*.pid; }
 r6c() { d6c;[ $? -eq 2 ] || return 1;k6d;sd6; }
 cpd() { [ -f "$PDF" ] && rm -f "$PDF" 2>$DNL; }
-rok() { pdc && { lgm "[WARN] WAN IPv4 ${3:-recovered} after ${2:-$1} (IPv6 PD mismatch).";exit 1; };[ "$I4E" -eq 0 ] || { lgm "[WARN] ${1%.} (IPv4 state purge failed; retry pending).";exit 1; };lgm "$1";exit 0; }
+rok() { pdc && { lgm "[WARN] WAN IPv4 ${3:-recovered} after ${2:-$1} (IPv6 PD mismatch).";exit 1; };[ "$I4E" -eq 0 ] || { lgm "[WARN] ${1%.} ($(i4e)).";exit 1; };lgm "$1";exit 0; }
 p1e() { lgm "[WARN] WAN IPv4 recovered after $1 (IPv6 PD mismatch).";exit 1; }
 r0x() { local e="$1" m="$2" p="$3" s="dhcp6c failed to restart";[ "$e" -eq 0 ] && rok "$p after $m." "$m" "$5";[ "$e" -eq 2 ] && s="failed to update $C6D";f6x "${4:-reachable}" "$m" "$s"; }
 g6p() { G6D=$(hfi ipd);G6L=$(hfi ip5 igc1);G6O=$(hfi ip5 igc3);G6U=$(hfi ip5 "$WAN");G61=$(hfi ipp igc1);G63=$(hfi ipp igc3); }
@@ -195,7 +202,7 @@ ckr() {
         case $? in
             1) pdc && p=1
                if [ "$p" -eq 1 ];then s6x "WAN IPv4 recovered after $m (IPv6 PD mismatch)." "[ERROR] Failed to restart dhcp6c after $m (IPv6 PD mismatch)." 1
-               elif [ "$I4E" -ne 0 ];then s6x "WAN recovered after $m (IPv4 state purge failed; retry pending)." "[ERROR] Failed to restart dhcp6c after $m." 1
+               elif [ "$I4E" -ne 0 ];then s6x "WAN recovered after $m ($(i4e))." "[ERROR] Failed to restart dhcp6c after $m." 1
                else s6x "WAN recovered after $m." "[ERROR] Failed to restart dhcp6c after $m.";fi ;;
             2) r6f "$m";return 2;;
             3) f6x "reachable" "$m" "failed to update $C6D" ;;

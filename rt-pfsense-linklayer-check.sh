@@ -25,7 +25,7 @@ lck() { [ ! -f "$LCW" ] || lockf -s -k -t 0 "$LCW" true 2>$DNL; }
 stf() { stat -f "$1" "$2" 2>$DNL || echo 0; }
 lgm() { [ -f "$LOG" ] && [ "$(stf %z "$LOG")" -ge 1048576 ] && qet mv -f "$LOG" "${LOG}.0";printf '%s %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$1" 2>$DNL >> "$LOG"; }
 atw() { local d="$1" t="${1}.$$";printf '%s\n' "$2" 2>$DNL > "$t" && qet mv -f "$t" "$d" || { qet rm -f "$t";return 1; }; }
-sip() { atw "$IPF" "$CUR" || lgm "[ERROR] Failed to write $IPF."; }
+sip() { atw "$IPF" "$CUR" || { lgm "[ERROR] Failed to write $IPF.";return 1; }; }
 hfi() { /root/rt-pfsense-ip.sh "$@"; }
 hff() { qet /root/rt-pfsense-igc-fc.sh "$@"; }
 
@@ -41,7 +41,11 @@ if [ "$1" = "-W" ]; then
             qet pfctl -q -k 0.0.0.0/0 -k "$OLD" || PFE=1
         fi
         hfi ipk 4 || PFE=1
-        if [ "$PFE" -eq 0 ];then sip;lgm "[WARN] WAN IPv4 changed ($OLD -> $CUR); purged orphaned IPv4 WAN states.";else lgm "[ERROR] WAN IPv4 changed ($OLD -> $CUR); failed to purge some orphaned IPv4 WAN states; keeping $IPF at $OLD for retry.";fi
+        if [ "$PFE" -eq 0 ];then
+            if sip;then lgm "[WARN] WAN IPv4 changed ($OLD -> $CUR); purged orphaned IPv4 WAN states.";else lgm "[ERROR] WAN IPv4 changed ($OLD -> $CUR); purged states, but failed to update $IPF; retry pending.";fi
+        else
+            lgm "[ERROR] WAN IPv4 changed ($OLD -> $CUR); failed to purge some orphaned IPv4 WAN states; keeping $IPF at $OLD for retry."
+        fi
     fi
     exit 0
 fi
